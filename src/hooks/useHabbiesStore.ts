@@ -1,5 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CatStage, MoodId, getStageFromChecks } from '../config/siteConfig';
+import {
+  GoogleSheetsConfig,
+  downloadFullSpreadsheetWorkbook,
+  isValidAppsScriptUrl,
+  loadGoogleSheetsConfig,
+  pingGoogleSheets,
+  pullFromGoogleSheets,
+  pushToGoogleSheets,
+  saveGoogleSheetsConfig,
+} from '../services/googleSheetsSync';
 
 export type HabitCategory = 'Kesehatan' | 'Produktivitas' | 'Belajar' | 'Mindfulness' | 'Finansial';
 
@@ -8,6 +18,7 @@ export interface HabitItem {
   name: string;
   icon: string;
   category: HabitCategory;
+  targetPerWeek: number;
   createdAt: string;
   logs: Record<string, boolean>;
 }
@@ -21,7 +32,16 @@ export interface ResolutionItem {
   id: string;
   title: string;
   why: string;
-  months: boolean[]; // 12 months (Jan..Des)
+  months: boolean[];
+}
+
+export interface DailySaveRecord {
+  dateKey: string;
+  savedAt: string;
+  doneCount: number;
+  totalHabits: number;
+  pct: number;
+  syncedToSheets: boolean;
 }
 
 export interface HabbiesData {
@@ -29,7 +49,11 @@ export interface HabbiesData {
   habits: HabitItem[];
   moods: Record<string, MoodEntry>;
   resolutions: ResolutionItem[];
+  dailyNotes: Record<string, string>;
+  savedDays: Record<string, DailySaveRecord>;
 }
+
+export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 
 const STORAGE_KEY = 'habbies_build_activity_v1';
 
@@ -44,18 +68,40 @@ export function getTodayKey(): string {
   return formatDateKey(new Date());
 }
 
-export function getLastNDays(count: number): { key: string; shortDay: string; dayNum: number; isToday: boolean }[] {
+export function shiftDateKey(dateKey: string, deltaDays: number): string {
+  const d = new Date(`${dateKey}T00:00:00`);
+  d.setDate(d.getDate() + deltaDays);
+  return formatDateKey(d);
+}
+
+export function formatIndonesianDate(dateKey: string): string {
+  const d = new Date(`${dateKey}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return dateKey;
+  return d.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+export function getLastNDays(
+  count: number,
+  anchorDateKey?: string
+): { key: string; shortDay: string; dayNum: number; isToday: boolean }[] {
   const dayNames = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+  const todayKey = getTodayKey();
+  const anchor = anchorDateKey ? new Date(`${anchorDateKey}T00:00:00`) : new Date();
   const result = [];
-  const today = new Date();
   for (let i = count - 1; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - i);
+    const d = new Date(anchor);
+    d.setDate(anchor.getDate() - i);
+    const key = formatDateKey(d);
     result.push({
-      key: formatDateKey(d),
+      key,
       shortDay: dayNames[d.getDay()],
       dayNum: d.getDate(),
-      isToday: i === 0,
+      isToday: key === todayKey,
     });
   }
   return result;
@@ -66,13 +112,14 @@ function createSeedData(): HabbiesData {
   const [d0, d1, d2, d3, d4, d5, d6] = days;
 
   return {
-    userName: 'Sahabat Habbies',
+    userName: 'Bara',
     habits: [
       {
         id: 'h-water',
         name: 'Minum air 8 gelas',
         icon: '💧',
         category: 'Kesehatan',
+        targetPerWeek: 7,
         createdAt: d0,
         logs: { [d0]: true, [d1]: true, [d2]: true, [d3]: true, [d4]: true, [d5]: true, [d6]: true },
       },
@@ -81,6 +128,7 @@ function createSeedData(): HabbiesData {
         name: 'Olahraga / jalan 15 menit',
         icon: '🏃',
         category: 'Kesehatan',
+        targetPerWeek: 5,
         createdAt: d0,
         logs: { [d0]: true, [d1]: true, [d3]: true, [d4]: true, [d5]: true },
       },
@@ -89,6 +137,7 @@ function createSeedData(): HabbiesData {
         name: 'Baca 10 halaman buku',
         icon: '📖',
         category: 'Belajar',
+        targetPerWeek: 6,
         createdAt: d0,
         logs: { [d1]: true, [d2]: true, [d3]: true, [d5]: true, [d6]: true },
       },
@@ -97,24 +146,25 @@ function createSeedData(): HabbiesData {
         name: 'Deep work 1 jam tanpa distraksi',
         icon: '💻',
         category: 'Produktivitas',
+        targetPerWeek: 5,
         createdAt: d0,
         logs: { [d0]: true, [d2]: true, [d4]: true, [d5]: true },
       },
       {
         id: 'h-sleep',
-        name: 'Tidur sebelum jam 11 malam',
+        name: 'Tidur sebelum jam 23.00',
         icon: '🌙',
         category: 'Mindfulness',
+        targetPerWeek: 6,
         createdAt: d0,
         logs: { [d1]: true, [d3]: true, [d4]: true },
       },
     ],
     moods: {
-      [d2]: { mood: 'biasa', note: 'Hari cukup sibuk, tetap sempat baca buku.' },
       [d3]: { mood: 'senang', note: 'Berhasil olahraga pagi, badan terasa segar!' },
-      [d4]: { mood: 'luar-biasa', note: 'Selesai deep work lebih cepat dari target.' },
+      [d4]: { mood: 'luar-biasa', note: 'Deep work selesai lebih cepat dari target.' },
       [d5]: { mood: 'senang', note: 'Konsisten minum air dan tidur tepat waktu.' },
-      [d6]: { mood: 'senang', note: 'Siap membangun aktivitas positif bareng Kiko!' },
+      [d6]: { mood: 'senang', note: 'Siap membangun aktivitas harian bareng Kiko!' },
     },
     resolutions: [
       {
@@ -131,11 +181,50 @@ function createSeedData(): HabbiesData {
       },
       {
         id: 'r-3',
-        title: 'Sisihkan dana darurat tiap bulan',
+        title: 'Sisihkan dana darurat rutin tiap bulan',
         why: 'Membangun ketenangan finansial dan disiplin menabung.',
         months: [true, false, false, false, false, false, false, false, false, false, false, false],
       },
     ],
+    dailyNotes: {
+      [d5]: 'Hari yang solid, hampir semua habit inti selesai.',
+      [d6]: 'Fokus selesaikan habit pagi dulu sebelum mulai kerja.',
+    },
+    savedDays: {
+      [d5]: {
+        dateKey: d5,
+        savedAt: new Date(Date.now() - 86400000).toISOString(),
+        doneCount: 4,
+        totalHabits: 5,
+        pct: 80,
+        syncedToSheets: false,
+      },
+    },
+  };
+}
+
+function normalizeLoadedData(parsed: Partial<HabbiesData>): HabbiesData {
+  const habits: HabitItem[] = Array.isArray(parsed.habits)
+    ? parsed.habits.map((h) => ({
+        id: h.id || `h-${Math.random().toString(36).slice(2, 8)}`,
+        name: h.name || 'Aktivitas',
+        icon: h.icon || '✨',
+        category: h.category || 'Produktivitas',
+        targetPerWeek: typeof h.targetPerWeek === 'number' ? h.targetPerWeek : 7,
+        createdAt: h.createdAt || getTodayKey(),
+        logs: h.logs && typeof h.logs === 'object' ? h.logs : {},
+      }))
+    : [];
+
+  return {
+    userName: parsed.userName || 'Bara',
+    habits,
+    moods: parsed.moods && typeof parsed.moods === 'object' ? parsed.moods : {},
+    resolutions: Array.isArray(parsed.resolutions) ? parsed.resolutions : [],
+    dailyNotes:
+      parsed.dailyNotes && typeof parsed.dailyNotes === 'object' ? parsed.dailyNotes : {},
+    savedDays:
+      parsed.savedDays && typeof parsed.savedDays === 'object' ? parsed.savedDays : {},
   };
 }
 
@@ -145,12 +234,7 @@ function loadInitialData(): HabbiesData {
     if (!raw) return createSeedData();
     const parsed = JSON.parse(raw) as Partial<HabbiesData>;
     if (!parsed || !Array.isArray(parsed.habits)) return createSeedData();
-    return {
-      userName: parsed.userName || 'Sahabat Habbies',
-      habits: parsed.habits,
-      moods: parsed.moods || {},
-      resolutions: Array.isArray(parsed.resolutions) ? parsed.resolutions : [],
-    };
+    return normalizeLoadedData(parsed);
   } catch {
     return createSeedData();
   }
@@ -158,20 +242,82 @@ function loadInitialData(): HabbiesData {
 
 export function useHabbiesStore() {
   const [data, setData] = useState<HabbiesData>(loadInitialData);
+  const [syncConfig, setSyncConfig] = useState<GoogleSheetsConfig>(loadGoogleSheetsConfig);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
+  const [syncMessage, setSyncMessage] = useState<string>('');
+  const autoSyncTimerRef = useRef<number | null>(null);
+  const isFirstRenderRef = useRef(true);
 
+  const isSheetsConnected = isValidAppsScriptUrl(syncConfig.webAppUrl);
+
+  // Persist local data immediately
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch {
-      // Ignore storage quota errors gracefully
+      // Ignore storage quota errors
     }
   }, [data]);
+
+  // Persist Google Sheets sync config
+  useEffect(() => {
+    saveGoogleSheetsConfig(syncConfig);
+  }, [syncConfig]);
+
+  // Optional debounced auto-sync to Google Sheets when connected & autoSync is enabled
+  useEffect(() => {
+    if (isFirstRenderRef.current) {
+      isFirstRenderRef.current = false;
+      return;
+    }
+    if (!isSheetsConnected || !syncConfig.autoSync) return;
+
+    if (autoSyncTimerRef.current) {
+      window.clearTimeout(autoSyncTimerRef.current);
+    }
+
+    autoSyncTimerRef.current = window.setTimeout(async () => {
+      setSyncStatus('syncing');
+      const res = await pushToGoogleSheets(
+        syncConfig.webAppUrl,
+        syncConfig.secretToken,
+        data,
+        'saveDaily',
+        getTodayKey()
+      );
+      if (res.ok) {
+        setSyncStatus('synced');
+        setSyncMessage('Auto-sync ke Google Sheets berhasil.');
+        setSyncConfig((prev) => ({
+          ...prev,
+          spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
+          spreadsheetUrl: res.spreadsheetUrl || prev.spreadsheetUrl,
+          lastSyncedAt: res.syncedAt || new Date().toISOString(),
+        }));
+      } else {
+        setSyncStatus('error');
+        setSyncMessage(res.error || 'Auto-sync gagal.');
+      }
+    }, 2400);
+
+    return () => {
+      if (autoSyncTimerRef.current) {
+        window.clearTimeout(autoSyncTimerRef.current);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.habits, data.moods, data.resolutions, data.dailyNotes]);
 
   const setUserName = (name: string) => {
     setData((prev) => ({ ...prev, userName: name }));
   };
 
-  const addHabit = (name: string, icon: string, category: HabitCategory) => {
+  const addHabit = (
+    name: string,
+    icon: string,
+    category: HabitCategory,
+    targetPerWeek = 7
+  ) => {
     const trimmed = name.trim();
     if (!trimmed) return;
     const newHabit: HabitItem = {
@@ -179,10 +325,29 @@ export function useHabbiesStore() {
       name: trimmed,
       icon: icon || '✨',
       category,
+      targetPerWeek: Math.min(7, Math.max(1, targetPerWeek)),
       createdAt: getTodayKey(),
       logs: {},
     };
     setData((prev) => ({ ...prev, habits: [...prev.habits, newHabit] }));
+  };
+
+  const updateHabit = (
+    id: string,
+    updates: Partial<Pick<HabitItem, 'name' | 'icon' | 'category' | 'targetPerWeek'>>
+  ) => {
+    setData((prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) =>
+        h.id === id
+          ? {
+              ...h,
+              ...updates,
+              name: updates.name !== undefined ? updates.name.trim() || h.name : h.name,
+            }
+          : h
+      ),
+    }));
   };
 
   const deleteHabit = (id: string) => {
@@ -205,6 +370,16 @@ export function useHabbiesStore() {
         }
         return { ...h, logs: nextLogs };
       }),
+    }));
+  };
+
+  const setDailyNote = (dateKey: string, note: string) => {
+    setData((prev) => ({
+      ...prev,
+      dailyNotes: {
+        ...prev.dailyNotes,
+        [dateKey]: note,
+      },
     }));
   };
 
@@ -249,6 +424,168 @@ export function useHabbiesStore() {
     }));
   };
 
+  /**
+   * Explicit "Save Progress Per Daily":
+   * Records a permanent daily snapshot in localStorage AND pushes to Google Sheets if connected.
+   */
+  const saveDailyProgress = async (dateKey: string) => {
+    const doneCount = data.habits.filter((h) => Boolean(h.logs[dateKey])).length;
+    const totalHabits = data.habits.length;
+    const pct = totalHabits > 0 ? Math.round((doneCount / totalHabits) * 100) : 0;
+    const nowIso = new Date().toISOString();
+
+    const nextRecord: DailySaveRecord = {
+      dateKey,
+      savedAt: nowIso,
+      doneCount,
+      totalHabits,
+      pct,
+      syncedToSheets: false,
+    };
+
+    const nextData: HabbiesData = {
+      ...data,
+      savedDays: {
+        ...data.savedDays,
+        [dateKey]: nextRecord,
+      },
+    };
+
+    setData(nextData);
+
+    if (!isSheetsConnected) {
+      setSyncStatus('idle');
+      setSyncMessage(`Progress ${dateKey} tersimpan di perangkat (hubungkan Google Sheets untuk sync cloud).`);
+      return { ok: true, syncedToSheets: false };
+    }
+
+    setSyncStatus('syncing');
+    setSyncMessage(`Menyimpan progress ${dateKey} ke Google Sheets...`);
+
+    const res = await pushToGoogleSheets(
+      syncConfig.webAppUrl,
+      syncConfig.secretToken,
+      nextData,
+      'saveDaily',
+      dateKey
+    );
+
+    if (res.ok) {
+      const syncedAt = res.syncedAt || new Date().toISOString();
+      setData((prev) => ({
+        ...prev,
+        savedDays: {
+          ...prev.savedDays,
+          [dateKey]: { ...nextRecord, savedAt: syncedAt, syncedToSheets: true },
+        },
+      }));
+      setSyncConfig((prev) => ({
+        ...prev,
+        spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
+        spreadsheetUrl: res.spreadsheetUrl || prev.spreadsheetUrl,
+        lastSyncedAt: syncedAt,
+      }));
+      setSyncStatus('synced');
+      setSyncMessage(`Progress ${dateKey} tersimpan di Google Sheets (${res.spreadsheetName || 'Google Drive'})!`);
+      return { ok: true, syncedToSheets: true };
+    }
+
+    setSyncStatus('error');
+    setSyncMessage(res.error || 'Gagal sync ke Google Sheets (data tetap aman di lokal).');
+    return { ok: false, syncedToSheets: false, error: res.error };
+  };
+
+  const testAndConnectSheets = async (webAppUrl: string, secretToken: string) => {
+    setSyncStatus('syncing');
+    setSyncMessage('Menghubungkan ke Google Drive & Sheets...');
+    const res = await pingGoogleSheets(webAppUrl, secretToken);
+    if (res.ok) {
+      setSyncConfig((prev) => ({
+        ...prev,
+        webAppUrl: webAppUrl.trim(),
+        secretToken: secretToken.trim(),
+        spreadsheetName: res.spreadsheetName,
+        spreadsheetUrl: res.spreadsheetUrl,
+      }));
+      setSyncStatus('synced');
+      setSyncMessage(`Terhubung ke "${res.spreadsheetName || 'Google Sheets'}" di Google Drive!`);
+      return { ok: true, res };
+    }
+    setSyncStatus('error');
+    setSyncMessage(res.error || 'Koneksi gagal.');
+    return { ok: false, res };
+  };
+
+  const syncAllToSheets = async () => {
+    if (!isSheetsConnected) {
+      setSyncStatus('error');
+      setSyncMessage('Masukkan Web App URL Google Apps Script terlebih dahulu.');
+      return false;
+    }
+    setSyncStatus('syncing');
+    setSyncMessage('Menyinkronkan seluruh data & format tab ke Google Sheets...');
+    const res = await pushToGoogleSheets(
+      syncConfig.webAppUrl,
+      syncConfig.secretToken,
+      data,
+      'syncAll',
+      getTodayKey()
+    );
+    if (res.ok) {
+      const syncedAt = res.syncedAt || new Date().toISOString();
+      setSyncConfig((prev) => ({
+        ...prev,
+        spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
+        spreadsheetUrl: res.spreadsheetUrl || prev.spreadsheetUrl,
+        lastSyncedAt: syncedAt,
+      }));
+      setData((prev) => {
+        const updatedSaved = { ...prev.savedDays };
+        Object.keys(updatedSaved).forEach((k) => {
+          updatedSaved[k] = { ...updatedSaved[k], syncedToSheets: true };
+        });
+        return { ...prev, savedDays: updatedSaved };
+      });
+      setSyncStatus('synced');
+      setSyncMessage('Seluruh data berhasil ditulis ke 7 tab Google Sheets di Google Drive!');
+      return true;
+    }
+    setSyncStatus('error');
+    setSyncMessage(res.error || 'Gagal menyinkronkan ke Google Sheets.');
+    return false;
+  };
+
+  const pullFromSheets = async () => {
+    if (!isSheetsConnected) {
+      setSyncStatus('error');
+      setSyncMessage('Masukkan Web App URL Google Apps Script terlebih dahulu.');
+      return false;
+    }
+    setSyncStatus('syncing');
+    setSyncMessage('Mengambil data terbaru dari Google Drive...');
+    const res = await pullFromGoogleSheets(syncConfig.webAppUrl, syncConfig.secretToken);
+    if (res.ok && res.data) {
+      setData(normalizeLoadedData(res.data));
+      setSyncConfig((prev) => ({
+        ...prev,
+        spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
+        spreadsheetUrl: res.spreadsheetUrl || prev.spreadsheetUrl,
+        lastSyncedAt: new Date().toISOString(),
+      }));
+      setSyncStatus('synced');
+      setSyncMessage('Data dari Google Sheets berhasil dipulihkan ke perangkat ini!');
+      return true;
+    }
+    if (res.ok && !res.data) {
+      setSyncStatus('idle');
+      setSyncMessage('Google Sheets terhubung, tetapi belum ada snapshot data. Klik "Push Semua ke Sheets" dulu.');
+      return false;
+    }
+    setSyncStatus('error');
+    setSyncMessage(res.error || 'Gagal mengambil data dari Google Sheets.');
+    return false;
+  };
+
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(data, null, 2)], {
       type: 'application/json',
@@ -265,12 +602,7 @@ export function useHabbiesStore() {
     try {
       const parsed = JSON.parse(rawText) as Partial<HabbiesData>;
       if (!parsed || !Array.isArray(parsed.habits)) return false;
-      setData({
-        userName: parsed.userName || 'Sahabat Habbies',
-        habits: parsed.habits,
-        moods: parsed.moods || {},
-        resolutions: Array.isArray(parsed.resolutions) ? parsed.resolutions : [],
-      });
+      setData(normalizeLoadedData(parsed));
       return true;
     } catch {
       return false;
@@ -278,13 +610,14 @@ export function useHabbiesStore() {
   };
 
   const exportHabitsCsv = () => {
-    const days = getLastNDays(14);
-    const header = ['Aktivitas', 'Kategori', 'Total Centang', ...days.map((d) => d.key)];
+    const days = getLastNDays(30);
+    const header = ['Aktivitas', 'Kategori', 'Target/Minggu', 'Total Centang', ...days.map((d) => d.key)];
     const rows = data.habits.map((h) => {
       const total = Object.values(h.logs).filter(Boolean).length;
       return [
         `"${h.name.replace(/"/g, '""')}"`,
         h.category,
+        String(h.targetPerWeek || 7),
         String(total),
         ...days.map((d) => (h.logs[d.key] ? 'TRUE' : 'FALSE')),
       ].join(',');
@@ -294,9 +627,13 @@ export function useHabbiesStore() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `habbies-sheets-export-${getTodayKey()}.csv`;
+    a.download = `habbies-daily-30days-${getTodayKey()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const exportFullWorkbook = () => {
+    downloadFullSpreadsheetWorkbook(data, getTodayKey());
   };
 
   const resetDemoData = () => {
@@ -319,7 +656,6 @@ export function useHabbiesStore() {
       });
     });
 
-    // Current streak (allowing today not yet finished if yesterday was logged)
     let currentStreak = 0;
     const cursor = new Date();
     if (!allLoggedDates.has(formatDateKey(cursor))) {
@@ -330,7 +666,6 @@ export function useHabbiesStore() {
       cursor.setDate(cursor.getDate() - 1);
     }
 
-    // Best streak across all logged dates
     const sortedDates = Array.from(allLoggedDates).sort();
     let bestStreak = 0;
     let running = 0;
@@ -346,7 +681,6 @@ export function useHabbiesStore() {
       if (running > bestStreak) bestStreak = running;
     }
 
-    // Check missed days in a row (for Mochi ngambek)
     let missedDaysInRow = 0;
     for (let i = 0; i < 7; i++) {
       const d = new Date();
@@ -369,9 +703,11 @@ export function useHabbiesStore() {
 
     const weeklyConsistencyPct = Math.round((done7 / totalPossible7) * 100);
     const todayDoneCount = data.habits.filter((h) => h.logs[todayKey]).length;
-
-    // Overall Mochi stage scales nicely across total checkmarks
     const overallStage: CatStage = getStageFromChecks(Math.floor(totalCheckmarks / 2));
+
+    const savedHistoryList = Object.values(data.savedDays).sort((a, b) =>
+      b.dateKey.localeCompare(a.dateKey)
+    );
 
     return {
       todayKey,
@@ -379,28 +715,41 @@ export function useHabbiesStore() {
       currentStreak,
       bestStreak,
       missedDaysInRow,
-      isMochiSulking: missedDaysInRow >= 3,
+      isKikoMelted: missedDaysInRow >= 3,
       weeklyConsistencyPct,
       todayDoneCount,
       dailyRates,
       overallStage,
+      savedHistoryList,
     };
-  }, [data.habits]);
+  }, [data.habits, data.savedDays]);
 
   return {
     data,
     stats,
+    syncConfig,
+    setSyncConfig,
+    syncStatus,
+    syncMessage,
+    isSheetsConnected,
     setUserName,
     addHabit,
+    updateHabit,
     deleteHabit,
     toggleHabitDate,
+    setDailyNote,
     setMoodForDate,
     addResolution,
     toggleResolutionMonth,
     deleteResolution,
+    saveDailyProgress,
+    testAndConnectSheets,
+    syncAllToSheets,
+    pullFromSheets,
     exportJson,
     importJson,
     exportHabitsCsv,
+    exportFullWorkbook,
     resetDemoData,
   };
 }

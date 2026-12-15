@@ -21,65 +21,16 @@ export interface MoodInfo {
   tagline: string;
 }
 
-export interface PricingTier {
-  id: 'early' | 'launching' | 'normal';
-  label: string;
-  price: string;
-  quotaLabel: string;
-  status: 'sold-out' | 'active' | 'upcoming';
-}
-
 export const SITE_CONFIG = {
   brand: {
     name: 'Habbies',
-    tagline: 'Build Activity',
+    tagline: 'Personal Daily Activity',
     fullName: 'Habbies — Build Activity',
     mascotName: 'Kiko',
     year: 2027,
-    copyrightYear: 2026,
   },
   links: {
-    lynkCheckout: 'https://lynk.id/aulieorelekid',
     github: 'https://github.com/codecryptide/HabbiesActivity',
-  },
-  pricing: {
-    activeTier: 'launching' as const,
-    currentPrice: 'Rp19.900',
-    normalPrice: 'Rp29.900',
-    discountLabel: 'HEMAT 33%',
-    remainingSlots: 27,
-    totalLaunchSlots: 40,
-    soldCount: 23,
-    bonusBanner: 'FREE BONUS: Update Planner 12 Bulan 2027 + Akses Web App Gratis Selamanya',
-    deliverables: [
-      'Template Google Sheets Habbies 2027 (Dashboard, Habit Matrix, Mood Calendar, Resolusi, Galeri Kiko)',
-      'Akses penuh Web App Habit Tracker langsung di browser (tanpa login, gratis selamanya)',
-      'Custom Menu Apps Script untuk tambah & hapus aktivitas 1 klik tanpa merusak rumus',
-      'Panduan PDF setup 3 menit + video tutorial penggunaan lengkap',
-    ],
-    tiers: [
-      {
-        id: 'early',
-        label: 'Early Bird',
-        price: 'Rp14.900',
-        quotaLabel: '10 slot pertama',
-        status: 'sold-out',
-      },
-      {
-        id: 'launching',
-        label: 'Launching Pass',
-        price: 'Rp19.900',
-        quotaLabel: 'Slot 11–50',
-        status: 'active',
-      },
-      {
-        id: 'normal',
-        label: 'Normal Pass',
-        price: 'Rp29.900',
-        quotaLabel: 'Setelah 50 slot',
-        status: 'upcoming',
-      },
-    ] as PricingTier[],
   },
   evolutionStages: [
     {
@@ -89,7 +40,7 @@ export const SITE_CONFIG = {
       trait: 'Mode Santai',
       popWord: 'ZZZ...',
       minChecks: 0,
-      description: 'Masih mager di atas bantal kuning sambil ditemani secangkir kopi. Butuh 1 centang kecil biar melek!',
+      description: 'Masih mager di atas bantal kuning sambil ditemani kopi. Butuh 1 centang kecil biar melek!',
       cardBg: '#FFF6D1',
       accentColor: '#FF6B35',
     },
@@ -186,39 +137,6 @@ export const SITE_CONFIG = {
       tagline: 'Kiko selimutin dulu. Istirahat, besok gas lagi!',
     },
   ] as MoodInfo[],
-  faqs: [
-    {
-      q: 'Apa beda Web App Habbies dengan Template Google Sheets 2027?',
-      a: 'Keduanya dirancang saling melengkapi! Web App Habbies gratis selamanya dan bisa langsung kamu buka di browser HP/laptop untuk centang aktivitas kilat, isi mood harian, dan melihat evolusi Kiko. Sementara paket Google Sheets di Lynk.id memberi file spreadsheet lengkap di Google Drive pribadimu dengan dashboard tahunan, rumus otomatis, dan custom menu Apps Script.',
-    },
-    {
-      q: 'Apakah data Web App Habbies aman tanpa bikin akun?',
-      a: 'Sangat aman dan privat! Semua data habit, streak, mood, dan resolusimu tersimpan lokal di perangkatmu (LocalStorage) tanpa perlu login/langganan. Tersedia juga tombol Backup JSON, Restore JSON, dan Export CSV yang langsung bisa dibuka di Google Sheets.',
-    },
-    {
-      q: 'Apakah Google Sheets Habbies butuh software berbayar?',
-      a: 'Tidak sama sekali. Cukup akun Google/Gmail gratis. Bisa diakses lewat browser laptop/PC, iPad, atau aplikasi Google Sheets gratis di Android & iOS.',
-    },
-    {
-      q: 'Bagaimana sistem pengiriman setelah checkout di Lynk.id?',
-      a: 'Otomatis instan! Setelah bayar via QRIS, e-wallet, atau transfer bank di https://lynk.id/aulieorelekid, kamu langsung menerima akses halaman & email berisi link Salin Google Sheets, panduan PDF, dan video tutorial.',
-    },
-    {
-      q: 'Kenapa Google Sheets meminta izin Apps Script saat pertama kali?',
-      a: 'Itu konfirmasi standar Google karena template dilengkapi menu kustom Habbies untuk menambah/menghapus baris habit dengan rapi. Script hanya berjalan di file salinan milikmu sendiri.',
-    },
-    {
-      q: 'Apakah sekali bayar atau berlangganan bulanan?',
-      a: '100% sekali bayar untuk Template Google Sheets (lisensi pemakaian pribadi selamanya), dan Web App Habbies gratis digunakan langsung. Karena produk digital terkirim otomatis, tidak ada refund otomatis, namun kami siap membantu jika ada kendala setup.',
-    },
-  ],
-  demoHabits: [
-    { id: 'd1', name: 'Minum air 8 gelas', icon: '💧', xp: 25 },
-    { id: 'd2', name: 'Olahraga / stretching 15 mnt', icon: '🏃', xp: 30 },
-    { id: 'd3', name: 'Baca 10 halaman buku', icon: '📖', xp: 25 },
-    { id: 'd4', name: 'Deep work 1 jam fokus', icon: '💻', xp: 40 },
-    { id: 'd5', name: 'Tidur sebelum jam 23.00', icon: '🌙', xp: 30 },
-  ],
 };
 
 export function getDaysUntil2027WIB(): number {
