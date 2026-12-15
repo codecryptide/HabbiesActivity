@@ -1,7 +1,7 @@
 /**
  * ============================================================================
- * HABBIES — BUILD ACTIVITY (Personal Daily Habit Tracker)
- * Google Sheets + Google Drive Two-Way Sync Bridge (Apps Script)
+ * HABBIES — PERSONAL NOTION-STYLE DAILY ACTIVITY TRACKER
+ * Real-Time Google Sheets + Google Drive Two-Way Sync Bridge (Apps Script)
  * ============================================================================
  *
  * CARA SETUP CEPAT (2 MENIT):
@@ -23,16 +23,16 @@ const SECRET_TOKEN = 'habbies-personal-2027';
 const SHEET_NAMES = {
   DASHBOARD: 'Dashboard',
   DAILY_LOG: 'Daily_Log',
-  MATRIX: 'Habit_Matrix',
+  MATRIX: 'Activity_Matrix',
   MOOD: 'Mood_Journal',
   RESOLUTIONS: 'Resolusi_2027',
-  MASTER: 'Habits_Master',
+  MASTER: 'Activities_Master',
   STATE: '_AppState_JSON',
 };
 
 /**
  * Jalankan fungsi ini SEKALI setelah paste script untuk membentuk
- * seluruh format Google Sheets di Google Drive Anda.
+ * seluruh format Google Sheets di Google Drive Anda (bersih dari nol).
  */
 function setupHabbiesWorkbook() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -40,63 +40,69 @@ function setupHabbiesWorkbook() {
   // 1. Dashboard
   const dash = getOrCreateSheet_(ss, SHEET_NAMES.DASHBOARD);
   dash.clear();
-  dash.setTabColor('#FFD23F');
+  dash.setTabColor('#10B981');
   dash.getRange('A1:F1').merge()
-    .setValue('🐾 HABBIES — PERSONAL DAILY HABIT TRACKER (SYNCED WITH WEB APP)')
-    .setBackground('#16192C').setFontColor('#FFD23F').setFontWeight('bold').setFontSize(13)
+    .setValue('🐾 HABBIES — PERSONAL DAILY ACTIVITY TRACKER (REAL-TIME GOOGLE DRIVE SYNC)')
+    .setBackground('#16192C').setFontColor('#FFD23F').setFontWeight('bold').setFontSize(12)
     .setVerticalAlignment('middle');
-  dash.setRowHeight(1, 38);
+  dash.setRowHeight(1, 36);
 
-  dash.getRange('A3:B3').setValues([['METRIK HARIAN', 'NILAI OTOMATIS']])
+  dash.getRange('A3:B3').setValues([['METRIK REAL-TIME', 'NILAI OTOMATIS']])
     .setBackground('#10B981').setFontColor('#FFFFFF').setFontWeight('bold');
-  dash.getRange('A4:B8').setValues([
-    ['Total Habit Aktif', '=COUNTA(Habits_Master!A2:A)'],
-    ['Total Centang (Semua Hari)', '=COUNTIF(Daily_Log!G2:G, TRUE)'],
-    ['Total Hari Tercatat', '=COUNTA(UNIQUE(FILTER(Daily_Log!A2:A, Daily_Log!A2:A<>"")))'],
-    ['Total Catatan Mood', '=COUNTA(Mood_Journal!A2:A)'],
+  dash.getRange('A4:B9').setValues([
+    ['Total Aktivitas Terdaftar', '=COUNTA(Activities_Master!A2:A)'],
+    ['Total Aktivitas Selesai (Semua Hari)', '=COUNTIF(Daily_Log!J2:J, TRUE)'],
+    ['Total Hari Tercatat', '=IFERROR(COUNTA(UNIQUE(FILTER(Daily_Log!A2:A, Daily_Log!A2:A<>""))), 0)'],
+    ['Rata-rata Penyelesaian Harian', '=IFERROR(AVERAGE(Daily_Log!K2:K), 0)'],
+    ['Total Jurnal Mood', '=COUNTA(Mood_Journal!A2:A)'],
     ['Rata-rata Progres Resolusi 2027', '=IFERROR(AVERAGE(Resolusi_2027!P2:P), 0)'],
   ]);
-  dash.getRange('B8').setNumberFormat('0%');
-  dash.getRange('A4:B8').setBorder(true, true, true, true, true, true, '#16192C', SpreadsheetApp.BorderStyle.SOLID);
-  dash.getRange('D3:F3').setValues([['STATUS KIKO', 'TOTAL CENTANG', 'SYARAT LEVEL']])
+  dash.getRange('B7').setNumberFormat('0%');
+  dash.getRange('B9').setNumberFormat('0%');
+  dash.getRange('A4:B9').setBorder(true, true, true, true, true, true, '#16192C', SpreadsheetApp.BorderStyle.SOLID);
+
+  dash.getRange('D3:F3').setValues([['LEVEL KIKO', 'TOTAL SELESAI', 'LAST SYNC (WIB)']])
     .setBackground('#2563EB').setFontColor('#FFFFFF').setFontWeight('bold');
   dash.getRange('D4:F4').setValues([
     [
       '=IF(B5>=30,"LV.06 Kiko Legend",IF(B5>=20,"LV.05 Kiko Pro",IF(B5>=12,"LV.04 Kiko Ngebut",IF(B5>=6,"LV.03 Kiko Fokus",IF(B5>=2,"LV.02 Kiko Pemanasan","LV.01 Kiko Rebahan")))))',
       '=B5',
-      '30+ centang = Legend',
+      '=IFERROR(_AppState_JSON!B2, "Belum ada sync")',
     ],
   ]);
   dash.getRange('D4:F4').setBackground('#FFF6D1').setFontWeight('bold')
     .setBorder(true, true, true, true, true, true, '#16192C', SpreadsheetApp.BorderStyle.SOLID);
   dash.autoResizeColumns(1, 6);
 
-  // 2. Daily_Log (Save progress per daily)
+  // 2. Daily_Log (Save progress per daily with Notion-style value/target/unit/progress)
   const daily = getOrCreateSheet_(ss, SHEET_NAMES.DAILY_LOG);
   daily.setTabColor('#10B981');
   if (daily.getLastRow() === 0) {
     daily.appendRow([
       'Date',
       'Day_Name',
-      'Habit_ID',
-      'Habit_Name',
-      'Category',
-      'Icon',
-      'Done',
-      'Daily_Completion_Pct',
+      'Activity_ID',
+      'Activity_Name',
+      'Tag',
+      'Priority',
+      'Type',
+      'Achieved_Value',
+      'Target_Unit',
+      'Completed',
+      'Progress_Pct',
       'Daily_Note',
-      'Updated_At',
+      'Synced_At_WIB',
     ]);
-    styleHeader_(daily, 10, '#16192C', '#FFFFFF');
+    styleHeader_(daily, 13, '#16192C', '#FFFFFF');
     daily.setFrozenRows(1);
   }
 
-  // 3. Habit_Matrix (Monthly formatted view with native checkboxes)
+  // 3. Activity_Matrix (Monthly formatted view with native checkboxes)
   const matrix = getOrCreateSheet_(ss, SHEET_NAMES.MATRIX);
   matrix.setTabColor('#2563EB');
   if (matrix.getLastRow() === 0) {
-    matrix.appendRow(['Habit', 'Kategori', 'Target/Minggu', 'Total Centang', 'Level Kiko']);
-    styleHeader_(matrix, 5, '#2563EB', '#FFFFFF');
+    matrix.appendRow(['Aktivitas', 'Tag', 'Tipe', 'Target/Mgg', 'Total Selesai', 'Level Kiko']);
+    styleHeader_(matrix, 6, '#2563EB', '#FFFFFF');
     matrix.setFrozenRows(1);
   }
 
@@ -104,7 +110,7 @@ function setupHabbiesWorkbook() {
   const mood = getOrCreateSheet_(ss, SHEET_NAMES.MOOD);
   mood.setTabColor('#A78BFA');
   if (mood.getLastRow() === 0) {
-    mood.appendRow(['Date', 'Mood_ID', 'Mood_Label', 'Journal_Note', 'Updated_At']);
+    mood.appendRow(['Date', 'Mood_ID', 'Mood_Label', 'Journal_Note', 'Synced_At_WIB']);
     styleHeader_(mood, 5, '#16192C', '#FFD23F');
     mood.setFrozenRows(1);
   }
@@ -122,20 +128,32 @@ function setupHabbiesWorkbook() {
     res.setFrozenRows(1);
   }
 
-  // 6. Habits_Master
+  // 6. Activities_Master
   const master = getOrCreateSheet_(ss, SHEET_NAMES.MASTER);
   master.setTabColor('#047857');
   if (master.getLastRow() === 0) {
-    master.appendRow(['Habit_ID', 'Habit_Name', 'Icon', 'Category', 'Target_Per_Week', 'Created_At', 'Total_Checks']);
-    styleHeader_(master, 7, '#047857', '#FFFFFF');
+    master.appendRow([
+      'Activity_ID',
+      'Activity_Name',
+      'Icon',
+      'Tag',
+      'Priority',
+      'Type',
+      'Target_Value',
+      'Unit',
+      'Target_Per_Week',
+      'Created_At',
+      'Total_Completed',
+    ]);
+    styleHeader_(master, 11, '#047857', '#FFFFFF');
     master.setFrozenRows(1);
   }
 
-  // 7. _AppState_JSON (Full state backup for lossless two-way sync across devices)
+  // 7. _AppState_JSON
   const state = getOrCreateSheet_(ss, SHEET_NAMES.STATE);
   state.setTabColor('#64748B');
   if (state.getLastRow() === 0) {
-    state.appendRow(['Key', 'Updated_At', 'Payload_JSON']);
+    state.appendRow(['Key', 'Synced_At_WIB', 'Payload_JSON']);
     styleHeader_(state, 3, '#16192C', '#FFFFFF');
   }
 
@@ -145,9 +163,6 @@ function setupHabbiesWorkbook() {
   };
 }
 
-/**
- * Custom Menu di Google Sheets untuk akses cepat
- */
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('🐾 Habbies Sync')
@@ -155,9 +170,6 @@ function onOpen() {
     .addToUi();
 }
 
-/**
- * GET endpoint: ?action=ping&token=... atau ?action=pull&token=...
- */
 function doGet(e) {
   try {
     const params = (e && e.parameter) || {};
@@ -174,10 +186,10 @@ function doGet(e) {
       ensureSheetsExist_(ss);
       return jsonResponse_({
         ok: true,
-        message: 'Terhubung ke Google Sheets di Google Drive!',
+        message: 'Terhubung real-time ke Google Sheets di Google Drive!',
         spreadsheetName: ss.getName(),
         spreadsheetUrl: ss.getUrl(),
-        serverTime: new Date().toISOString(),
+        serverTime: formatWibTimestamp_(new Date()),
       });
     }
 
@@ -208,12 +220,6 @@ function doGet(e) {
   }
 }
 
-/**
- * POST endpoint: menerima text/plain JSON (tanpa CORS preflight!)
- * Actions:
- *  - saveDaily: menyimpan/memperbarui log progres untuk 1 tanggal tertentu + update full snapshot
- *  - syncAll: menulis ulang seluruh tab rapi (Master, Daily_Log, Habit_Matrix, Mood_Journal, Resolusi_2027, _AppState_JSON)
- */
 function doPost(e) {
   try {
     const raw = (e && e.postData && e.postData.contents) || '{}';
@@ -226,7 +232,9 @@ function doPost(e) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     ensureSheetsExist_(ss);
 
-    const nowIso = new Date().toISOString();
+    const nowDate = new Date();
+    const nowIso = nowDate.toISOString();
+    const nowWib = formatWibTimestamp_(nowDate);
     const action = body.action || 'syncAll';
     const payload = body.data;
 
@@ -234,21 +242,22 @@ function doPost(e) {
       return jsonResponse_({ ok: false, error: 'Payload data Habbies tidak valid.' });
     }
 
-    // 1. Always save full lossless JSON snapshot for multi-device Pull
+    // 1. Save lossless state snapshot
     const stateSheet = ss.getSheetByName(SHEET_NAMES.STATE);
-    stateSheet.getRange(2, 1, 1, 3).setValues([['habbies_state', nowIso, JSON.stringify(payload)]]);
+    stateSheet.getRange(2, 1, 1, 3).setValues([['habbies_state', nowWib, JSON.stringify(payload)]]);
 
-    // 2. Write structured tabs cleanly so the Google Sheet in Drive is human-readable & chart-ready
-    writeHabitsMaster_(ss, payload.habits);
-    writeDailyLog_(ss, payload, nowIso, action === 'saveDaily' ? body.targetDate : null);
-    writeHabitMatrix_(ss, payload.habits, body.targetDate || null);
-    writeMoodJournal_(ss, payload.moods || {}, nowIso);
+    // 2. Write structured human-readable sheets
+    writeActivitiesMaster_(ss, payload.habits);
+    writeDailyLog_(ss, payload, nowWib, action === 'saveDaily' ? body.targetDate : null);
+    writeActivityMatrix_(ss, payload.habits, body.targetDate || null);
+    writeMoodJournal_(ss, payload.moods || {}, nowWib);
     writeResolutions_(ss, payload.resolutions || []);
 
     return jsonResponse_({
       ok: true,
       action: action,
       syncedAt: nowIso,
+      syncedAtWib: nowWib,
       spreadsheetName: ss.getName(),
       spreadsheetUrl: ss.getUrl(),
       habitCount: payload.habits.length,
@@ -262,39 +271,56 @@ function doPost(e) {
  * INTERNAL WRITERS & HELPERS
  * ============================================================================ */
 
-function writeHabitsMaster_(ss, habits) {
+function isActivityCompletedOnDate_(h, dateKey) {
+  const val = (h.logs && h.logs[dateKey]) || 0;
+  const target = h.type === 'check' ? 1 : (h.targetValue || 1);
+  return Number(val) >= target;
+}
+
+function getActivityProgressRatio_(h, dateKey) {
+  const val = Number((h.logs && h.logs[dateKey]) || 0);
+  const target = h.type === 'check' ? 1 : Math.max(1, Number(h.targetValue || 1));
+  return Math.min(1, Math.max(0, val / target));
+}
+
+function writeActivitiesMaster_(ss, habits) {
   const sheet = ss.getSheetByName(SHEET_NAMES.MASTER);
   clearDataRows_(sheet);
   if (!habits.length) return;
 
   const rows = habits.map(function (h) {
-    const totalChecks = Object.keys(h.logs || {}).filter(function (k) { return Boolean(h.logs[k]); }).length;
+    const totalDone = Object.keys(h.logs || {}).filter(function (k) {
+      return isActivityCompletedOnDate_(h, k);
+    }).length;
     return [
       h.id,
       h.name,
       h.icon || '✨',
-      h.category || 'Umum',
+      h.tag || 'Umum',
+      h.priority || 'Sedang',
+      h.type || 'check',
+      h.type === 'check' ? 1 : (h.targetValue || 1),
+      h.unit || (h.type === 'duration' ? 'menit' : h.type === 'counter' ? 'kali' : 'ceklis'),
       h.targetPerWeek || 7,
       h.createdAt || '',
-      totalChecks,
+      totalDone,
     ];
   });
-  sheet.getRange(2, 1, rows.length, 7).setValues(rows);
+  sheet.getRange(2, 1, rows.length, 11).setValues(rows);
 }
 
-function writeDailyLog_(ss, payload, nowIso, onlyDate) {
+function writeDailyLog_(ss, payload, nowWib, onlyDate) {
   const sheet = ss.getSheetByName(SHEET_NAMES.DAILY_LOG);
   const habits = payload.habits || [];
   const dailyNotes = payload.dailyNotes || {};
 
-  // Collect all unique dates across habits + dailyNotes + targetDate
   const dateSet = {};
   if (onlyDate) {
     dateSet[onlyDate] = true;
   } else {
     habits.forEach(function (h) {
       Object.keys(h.logs || {}).forEach(function (d) {
-        if (h.logs[d]) dateSet[d] = true;
+        if (Number(h.logs[d]) > 0) dateSet[d] = true;
       });
     });
     Object.keys(dailyNotes).forEach(function (d) {
@@ -307,12 +333,11 @@ function writeDailyLog_(ss, payload, nowIso, onlyDate) {
   if (!onlyDate) {
     clearDataRows_(sheet);
   } else if (sheet.getLastRow() >= 2) {
-    // Upsert: remove existing rows for onlyDate before writing fresh daily snapshot
-    const existing = sheet.getRange(2, 1, sheet.getLastRow() - 1, 10).getValues();
+    const existing = sheet.getRange(2, 1, sheet.getLastRow() - 1, 13).getValues();
     const kept = existing.filter(function (r) { return String(r[0]) !== String(onlyDate); });
     clearDataRows_(sheet);
     if (kept.length) {
-      sheet.getRange(2, 1, kept.length, 10).setValues(kept);
+      sheet.getRange(2, 1, kept.length, 13).setValues(kept);
     }
   }
 
@@ -320,37 +345,44 @@ function writeDailyLog_(ss, payload, nowIso, onlyDate) {
   const dayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
   dates.forEach(function (dateKey) {
-    const doneCount = habits.filter(function (h) { return Boolean(h.logs && h.logs[dateKey]); }).length;
-    const pct = habits.length > 0 ? Math.round((doneCount / habits.length) * 100) : 0;
     const note = dailyNotes[dateKey] || '';
     const dObj = new Date(dateKey + 'T00:00:00');
     const dayName = isNaN(dObj.getTime()) ? '' : dayNames[dObj.getDay()];
 
     habits.forEach(function (h) {
-      const isDone = Boolean(h.logs && h.logs[dateKey]);
+      const achieved = Number((h.logs && h.logs[dateKey]) || 0);
+      const target = h.type === 'check' ? 1 : (h.targetValue || 1);
+      const unit = h.unit || (h.type === 'duration' ? 'menit' : h.type === 'counter' ? 'kali' : 'ceklis');
+      const completed = achieved >= target;
+      const ratio = getActivityProgressRatio_(h, dateKey);
+
       newRows.push([
         dateKey,
         dayName,
         h.id,
-        h.name,
-        h.category || 'Umum',
-        h.icon || '✨',
-        isDone,
-        pct + '%',
+        (h.icon || '✨') + ' ' + h.name,
+        h.tag || 'Umum',
+        h.priority || 'Sedang',
+        h.type || 'check',
+        achieved,
+        target + ' ' + unit,
+        completed,
+        ratio,
         note,
-        nowIso,
+        nowWib,
       ]);
     });
   });
 
   if (newRows.length) {
     const startRow = sheet.getLastRow() + 1;
-    sheet.getRange(startRow, 1, newRows.length, 10).setValues(newRows);
-    sheet.getRange(startRow, 7, newRows.length, 1).insertCheckboxes();
+    sheet.getRange(startRow, 1, newRows.length, 13).setValues(newRows);
+    sheet.getRange(startRow, 10, newRows.length, 1).insertCheckboxes();
+    sheet.getRange(startRow, 11, newRows.length, 1).setNumberFormat('0%');
   }
 }
 
-function writeHabitMatrix_(ss, habits, referenceDate) {
+function writeActivityMatrix_(ss, habits, referenceDate) {
   const sheet = ss.getSheetByName(SHEET_NAMES.MATRIX);
   sheet.clear();
 
@@ -360,7 +392,7 @@ function writeHabitMatrix_(ss, habits, referenceDate) {
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const monthLabel = year + '-' + String(month + 1).padStart(2, '0');
 
-  const header = ['Aktivitas (' + monthLabel + ')', 'Kategori', 'Target/Mgg', 'Total', 'Level Kiko'];
+  const header = ['Aktivitas (' + monthLabel + ')', 'Tag', 'Tipe', 'Target/Mgg', 'Total', 'Level Kiko'];
   for (var d = 1; d <= daysInMonth; d++) {
     header.push(String(d));
   }
@@ -368,7 +400,7 @@ function writeHabitMatrix_(ss, habits, referenceDate) {
   sheet.getRange(1, 1, 1, header.length).setValues([header]);
   styleHeader_(sheet, header.length, '#2563EB', '#FFFFFF');
   sheet.setFrozenRows(1);
-  sheet.setFrozenColumns(5);
+  sheet.setFrozenColumns(6);
 
   if (!habits.length) return;
 
@@ -377,21 +409,29 @@ function writeHabitMatrix_(ss, habits, referenceDate) {
     const dayVals = [];
     for (var day = 1; day <= daysInMonth; day++) {
       const key = year + '-' + String(month + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
-      const done = Boolean(h.logs && h.logs[key]);
+      const done = isActivityCompletedOnDate_(h, key);
       if (done) monthTotal++;
       dayVals.push(done);
     }
-    const allTotal = Object.keys(h.logs || {}).filter(function (k) { return Boolean(h.logs[k]); }).length;
-    const lvl = getKikoLevelLabel_(allTotal);
-    return [(h.icon || '✨') + ' ' + h.name, h.category || 'Umum', h.targetPerWeek || 7, monthTotal, lvl].concat(dayVals);
+    const allTotal = Object.keys(h.logs || {}).filter(function (k) {
+      return isActivityCompletedOnDate_(h, k);
+    }).length;
+    return [
+      (h.icon || '✨') + ' ' + h.name,
+      h.tag || 'Umum',
+      h.type || 'check',
+      h.targetPerWeek || 7,
+      monthTotal,
+      getKikoLevelLabel_(allTotal),
+    ].concat(dayVals);
   });
 
   sheet.getRange(2, 1, rows.length, header.length).setValues(rows);
-  sheet.getRange(2, 6, rows.length, daysInMonth).insertCheckboxes();
-  sheet.setColumnWidths(6, daysInMonth, 28);
+  sheet.getRange(2, 7, rows.length, daysInMonth).insertCheckboxes();
+  sheet.setColumnWidths(7, daysInMonth, 28);
 }
 
-function writeMoodJournal_(ss, moods, nowIso) {
+function writeMoodJournal_(ss, moods, nowWib) {
   const sheet = ss.getSheetByName(SHEET_NAMES.MOOD);
   clearDataRows_(sheet);
   const moodLabels = {
@@ -411,7 +451,7 @@ function writeMoodJournal_(ss, moods, nowIso) {
       entry.mood || 'senang',
       moodLabels[entry.mood] || entry.mood,
       entry.note || '',
-      nowIso,
+      nowWib,
     ];
   });
   sheet.getRange(2, 1, rows.length, 5).setValues(rows);
@@ -426,13 +466,16 @@ function writeResolutions_(ss, resolutions) {
     const months = Array.isArray(r.months) && r.months.length === 12 ? r.months : Array(12).fill(false);
     const doneCount = months.filter(Boolean).length;
     const pct = doneCount / 12;
-    const lvl = getKikoLevelLabel_(doneCount * 2);
-    return [r.id, r.title, r.why || ''].concat(months).concat([pct, lvl]);
+    return [r.id, r.title, r.why || ''].concat(months).concat([pct, getKikoLevelLabel_(doneCount * 2)]);
   });
 
   sheet.getRange(2, 1, rows.length, 17).setValues(rows);
   sheet.getRange(2, 4, rows.length, 12).insertCheckboxes();
   sheet.getRange(2, 16, rows.length, 1).setNumberFormat('0%');
+}
+
+function formatWibTimestamp_(date) {
+  return Utilities.formatDate(date, 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss') + ' WIB';
 }
 
 function getKikoLevelLabel_(checks) {

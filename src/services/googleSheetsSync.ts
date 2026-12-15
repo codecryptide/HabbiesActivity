@@ -1,4 +1,4 @@
-import { HabbiesData } from '../hooks/useHabbiesStore';
+import { HabbiesData, isActivityCompletedOnDate } from '../hooks/useHabbiesStore';
 
 export interface GoogleSheetsConfig {
   webAppUrl: string;
@@ -7,6 +7,7 @@ export interface GoogleSheetsConfig {
   spreadsheetName?: string;
   spreadsheetUrl?: string;
   lastSyncedAt?: string;
+  lastSyncedWib?: string;
 }
 
 export interface SyncResponse {
@@ -14,12 +15,14 @@ export interface SyncResponse {
   message?: string;
   error?: string;
   syncedAt?: string;
+  syncedAtWib?: string;
   spreadsheetName?: string;
   spreadsheetUrl?: string;
   data?: HabbiesData | null;
+  latencyMs?: number;
 }
 
-const SYNC_CONFIG_KEY = 'habbies_gsheets_sync_config_v1';
+const SYNC_CONFIG_KEY = 'habbies_gsheets_sync_config_v2';
 
 export function loadGoogleSheetsConfig(): GoogleSheetsConfig {
   try {
@@ -39,6 +42,7 @@ export function loadGoogleSheetsConfig(): GoogleSheetsConfig {
       spreadsheetName: parsed.spreadsheetName,
       spreadsheetUrl: parsed.spreadsheetUrl,
       lastSyncedAt: parsed.lastSyncedAt,
+      lastSyncedWib: parsed.lastSyncedWib,
     };
   } catch {
     return {
@@ -62,9 +66,6 @@ export function isValidAppsScriptUrl(url: string): boolean {
   return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec(\?.*)?$/.test(trimmed);
 }
 
-/**
- * Ping the user's Google Apps Script Web App to verify live connection to Google Drive / Sheets.
- */
 export async function pingGoogleSheets(
   webAppUrl: string,
   secretToken: string
@@ -76,6 +77,7 @@ export async function pingGoogleSheets(
     };
   }
 
+  const start = performance.now();
   try {
     const url = new URL(webAppUrl.trim());
     url.searchParams.set('action', 'ping');
@@ -83,18 +85,16 @@ export async function pingGoogleSheets(
 
     const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' });
     const json = (await res.json()) as SyncResponse;
-    return json;
+    return { ...json, latencyMs: Math.round(performance.now() - start) };
   } catch (err) {
     return {
       ok: false,
       error: `Gagal terhubung ke Google Sheets: ${err instanceof Error ? err.message : String(err)}`,
+      latencyMs: Math.round(performance.now() - start),
     };
   }
 }
 
-/**
- * Push a specific daily snapshot OR full workbook state to Google Sheets via CORS-safe text/plain POST.
- */
 export async function pushToGoogleSheets(
   webAppUrl: string,
   secretToken: string,
@@ -109,12 +109,12 @@ export async function pushToGoogleSheets(
     };
   }
 
+  const start = performance.now();
   try {
     const res = await fetch(webAppUrl.trim(), {
       method: 'POST',
       redirect: 'follow',
       headers: {
-        // Using text/plain avoids CORS preflight OPTIONS which Google Apps Script rejects
         'Content-Type': 'text/plain;charset=utf-8',
       },
       body: JSON.stringify({
@@ -126,18 +126,16 @@ export async function pushToGoogleSheets(
     });
 
     const json = (await res.json()) as SyncResponse;
-    return json;
+    return { ...json, latencyMs: Math.round(performance.now() - start) };
   } catch (err) {
     return {
       ok: false,
       error: `Gagal menyimpan ke Google Sheets: ${err instanceof Error ? err.message : String(err)}`,
+      latencyMs: Math.round(performance.now() - start),
     };
   }
 }
 
-/**
- * Pull full Habbies state stored in the user's Google Drive Spreadsheet (_AppState_JSON tab).
- */
 export async function pullFromGoogleSheets(
   webAppUrl: string,
   secretToken: string
@@ -149,6 +147,7 @@ export async function pullFromGoogleSheets(
     };
   }
 
+  const start = performance.now();
   try {
     const url = new URL(webAppUrl.trim());
     url.searchParams.set('action', 'pull');
@@ -156,19 +155,16 @@ export async function pullFromGoogleSheets(
 
     const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' });
     const json = (await res.json()) as SyncResponse;
-    return json;
+    return { ...json, latencyMs: Math.round(performance.now() - start) };
   } catch (err) {
     return {
       ok: false,
       error: `Gagal mengambil data dari Google Sheets: ${err instanceof Error ? err.message : String(err)}`,
+      latencyMs: Math.round(performance.now() - start),
     };
   }
 }
 
-/**
- * Generates a ready-to-upload multi-sheet SpreadsheetML (.xls) workbook compatible with
- * Google Drive / Google Sheets (contains Habits, Daily_Log, Mood_Journal, and Resolusi_2027).
- */
 export function downloadFullSpreadsheetWorkbook(data: HabbiesData, dateKey: string): void {
   const esc = (val: unknown) =>
     String(val ?? '')
@@ -180,37 +176,44 @@ export function downloadFullSpreadsheetWorkbook(data: HabbiesData, dateKey: stri
   const cell = (val: unknown, type: 'String' | 'Number' = 'String') =>
     `<Cell><Data ss:Type="${type}">${esc(val)}</Data></Cell>`;
 
-  // Collect all dates
   const dateSet = new Set<string>();
   data.habits.forEach((h) => {
-    Object.keys(h.logs).forEach((d) => {
-      if (h.logs[d]) dateSet.add(d);
+    Object.entries(h.logs).forEach(([d, val]) => {
+      if (Number(val) > 0) dateSet.add(d);
     });
   });
-  Object.keys(data.dailyNotes || {}).forEach((d) => dateSet.add(d));
+  Object.keys(data.dailyNotes || {}).forEach((d) => {
+    if (data.dailyNotes[d]) dateSet.add(d);
+  });
   const sortedDates = Array.from(dateSet).sort();
 
   const dailyRowsXml = sortedDates
     .flatMap((d) => {
-      const doneCount = data.habits.filter((h) => h.logs[d]).length;
-      const pct = data.habits.length > 0 ? Math.round((doneCount / data.habits.length) * 100) : 0;
       const note = data.dailyNotes?.[d] || '';
-      return data.habits.map(
-        (h) =>
-          `<Row>${cell(d)}${cell(h.name)}${cell(h.category)}${cell(h.icon)}${cell(
-            h.logs[d] ? 'TRUE' : 'FALSE'
-          )}${cell(pct, 'Number')}${cell(note)}</Row>`
-      );
+      return data.habits.map((h) => {
+        const achieved = Number(h.logs[d] || 0);
+        const target = h.type === 'check' ? 1 : Math.max(1, h.targetValue || 1);
+        const done = isActivityCompletedOnDate(h, d);
+        const pct = Math.min(100, Math.round((achieved / target) * 100));
+        return `<Row>${cell(d)}${cell(h.name)}${cell(h.tag)}${cell(h.priority)}${cell(h.type)}${cell(
+          achieved,
+          'Number'
+        )}${cell(`${target} ${h.unit}`)}${cell(done ? 'TRUE' : 'FALSE')}${cell(pct, 'Number')}${cell(
+          note
+        )}</Row>`;
+      });
     })
     .join('');
 
   const masterRowsXml = data.habits
     .map((h) => {
-      const total = Object.values(h.logs).filter(Boolean).length;
-      return `<Row>${cell(h.name)}${cell(h.icon)}${cell(h.category)}${cell(
-        h.targetPerWeek || 7,
+      const total = Object.keys(h.logs).filter((d) => isActivityCompletedOnDate(h, d)).length;
+      return `<Row>${cell(h.name)}${cell(h.icon)}${cell(h.tag)}${cell(h.priority)}${cell(h.type)}${cell(
+        h.targetValue,
         'Number'
-      )}${cell(total, 'Number')}${cell(h.createdAt)}</Row>`;
+      )}${cell(h.unit)}${cell(h.targetPerWeek, 'Number')}${cell(total, 'Number')}${cell(
+        h.createdAt
+      )}</Row>`;
     })
     .join('');
 
@@ -238,13 +241,13 @@ export function downloadFullSpreadsheetWorkbook(data: HabbiesData, dateKey: stri
  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
  <Worksheet ss:Name="Daily_Log">
   <Table>
-   <Row>${cell('Date')}${cell('Habit_Name')}${cell('Category')}${cell('Icon')}${cell('Done')}${cell('Daily_Completion_Pct')}${cell('Daily_Note')}</Row>
+   <Row>${cell('Date')}${cell('Activity_Name')}${cell('Tag')}${cell('Priority')}${cell('Type')}${cell('Achieved')}${cell('Target')}${cell('Completed')}${cell('Progress_Pct')}${cell('Daily_Note')}</Row>
    ${dailyRowsXml}
   </Table>
  </Worksheet>
- <Worksheet ss:Name="Habits_Master">
+ <Worksheet ss:Name="Activities_Master">
   <Table>
-   <Row>${cell('Habit_Name')}${cell('Icon')}${cell('Category')}${cell('Target_Per_Week')}${cell('Total_Checks')}${cell('Created_At')}</Row>
+   <Row>${cell('Activity_Name')}${cell('Icon')}${cell('Tag')}${cell('Priority')}${cell('Type')}${cell('Target_Value')}${cell('Unit')}${cell('Target_Per_Week')}${cell('Total_Completed')}${cell('Created_At')}</Row>
    ${masterRowsXml}
   </Table>
  </Worksheet>

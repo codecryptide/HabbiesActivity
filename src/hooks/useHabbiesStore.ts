@@ -11,16 +11,22 @@ import {
   saveGoogleSheetsConfig,
 } from '../services/googleSheetsSync';
 
-export type HabitCategory = 'Kesehatan' | 'Produktivitas' | 'Belajar' | 'Mindfulness' | 'Finansial';
+export type ActivityType = 'check' | 'counter' | 'duration';
+export type ActivityPriority = 'Tinggi' | 'Sedang' | 'Santai';
 
-export interface HabitItem {
+export interface ActivityItem {
   id: string;
   name: string;
   icon: string;
-  category: HabitCategory;
+  tag: string;
+  priority: ActivityPriority;
+  type: ActivityType;
+  targetValue: number;
+  unit: string;
   targetPerWeek: number;
   createdAt: string;
-  logs: Record<string, boolean>;
+  /** Numeric progress per YYYY-MM-DD (1 = checked for 'check'; numeric count/minutes for 'counter'/'duration') */
+  logs: Record<string, number>;
 }
 
 export interface MoodEntry {
@@ -44,9 +50,19 @@ export interface DailySaveRecord {
   syncedToSheets: boolean;
 }
 
+export interface SyncLogEntry {
+  id: string;
+  time: string;
+  target: 'Google Sheets' | 'Lokal';
+  action: string;
+  detail: string;
+  ok: boolean;
+  latencyMs?: number;
+}
+
 export interface HabbiesData {
   userName: string;
-  habits: HabitItem[];
+  habits: ActivityItem[];
   moods: Record<string, MoodEntry>;
   resolutions: ResolutionItem[];
   dailyNotes: Record<string, string>;
@@ -55,7 +71,7 @@ export interface HabbiesData {
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 
-const STORAGE_KEY = 'habbies_build_activity_v1';
+const STORAGE_KEY = 'habbies_notion_clean_v2';
 
 export function formatDateKey(date: Date): string {
   const y = date.getFullYear();
@@ -85,6 +101,15 @@ export function formatIndonesianDate(dateKey: string): string {
   });
 }
 
+export function formatTimeHMS(date: Date = new Date()): string {
+  return date.toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+}
+
 export function getLastNDays(
   count: number,
   anchorDateKey?: string
@@ -107,117 +132,74 @@ export function getLastNDays(
   return result;
 }
 
-function createSeedData(): HabbiesData {
-  const days = getLastNDays(7).map((d) => d.key);
-  const [d0, d1, d2, d3, d4, d5, d6] = days;
+export function isActivityCompletedOnDate(item: ActivityItem, dateKey: string): boolean {
+  const val = Number(item.logs[dateKey] || 0);
+  const target = item.type === 'check' ? 1 : Math.max(1, item.targetValue || 1);
+  return val >= target;
+}
 
+export function getActivityProgressRatio(item: ActivityItem, dateKey: string): number {
+  const val = Number(item.logs[dateKey] || 0);
+  const target = item.type === 'check' ? 1 : Math.max(1, item.targetValue || 1);
+  return Math.min(1, Math.max(0, val / target));
+}
+
+/**
+ * Pure zero-state data: NO pre-populated dummy templates.
+ * Everything starts cleanly from 0 and is created by the user.
+ */
+function createCleanEmptyData(): HabbiesData {
   return {
-    userName: 'Bara',
-    habits: [
-      {
-        id: 'h-water',
-        name: 'Minum air 8 gelas',
-        icon: '💧',
-        category: 'Kesehatan',
-        targetPerWeek: 7,
-        createdAt: d0,
-        logs: { [d0]: true, [d1]: true, [d2]: true, [d3]: true, [d4]: true, [d5]: true, [d6]: true },
-      },
-      {
-        id: 'h-move',
-        name: 'Olahraga / jalan 15 menit',
-        icon: '🏃',
-        category: 'Kesehatan',
-        targetPerWeek: 5,
-        createdAt: d0,
-        logs: { [d0]: true, [d1]: true, [d3]: true, [d4]: true, [d5]: true },
-      },
-      {
-        id: 'h-read',
-        name: 'Baca 10 halaman buku',
-        icon: '📖',
-        category: 'Belajar',
-        targetPerWeek: 6,
-        createdAt: d0,
-        logs: { [d1]: true, [d2]: true, [d3]: true, [d5]: true, [d6]: true },
-      },
-      {
-        id: 'h-focus',
-        name: 'Deep work 1 jam tanpa distraksi',
-        icon: '💻',
-        category: 'Produktivitas',
-        targetPerWeek: 5,
-        createdAt: d0,
-        logs: { [d0]: true, [d2]: true, [d4]: true, [d5]: true },
-      },
-      {
-        id: 'h-sleep',
-        name: 'Tidur sebelum jam 23.00',
-        icon: '🌙',
-        category: 'Mindfulness',
-        targetPerWeek: 6,
-        createdAt: d0,
-        logs: { [d1]: true, [d3]: true, [d4]: true },
-      },
-    ],
-    moods: {
-      [d3]: { mood: 'senang', note: 'Berhasil olahraga pagi, badan terasa segar!' },
-      [d4]: { mood: 'luar-biasa', note: 'Deep work selesai lebih cepat dari target.' },
-      [d5]: { mood: 'senang', note: 'Konsisten minum air dan tidur tepat waktu.' },
-      [d6]: { mood: 'senang', note: 'Siap membangun aktivitas harian bareng Kiko!' },
-    },
-    resolutions: [
-      {
-        id: 'r-1',
-        title: 'Olahraga rutin 3x setiap minggu',
-        why: 'Menjaga stamina, fokus kerja, dan kualitas tidur sepanjang 2027.',
-        months: [true, true, true, false, false, false, false, false, false, false, false, false],
-      },
-      {
-        id: 'r-2',
-        title: 'Selesaikan 12 buku pengembangan diri',
-        why: 'Minimal 1 buku per bulan agar pola pikir & skill terus bertumbuh.',
-        months: [true, true, false, false, false, false, false, false, false, false, false, false],
-      },
-      {
-        id: 'r-3',
-        title: 'Sisihkan dana darurat rutin tiap bulan',
-        why: 'Membangun ketenangan finansial dan disiplin menabung.',
-        months: [true, false, false, false, false, false, false, false, false, false, false, false],
-      },
-    ],
-    dailyNotes: {
-      [d5]: 'Hari yang solid, hampir semua habit inti selesai.',
-      [d6]: 'Fokus selesaikan habit pagi dulu sebelum mulai kerja.',
-    },
-    savedDays: {
-      [d5]: {
-        dateKey: d5,
-        savedAt: new Date(Date.now() - 86400000).toISOString(),
-        doneCount: 4,
-        totalHabits: 5,
-        pct: 80,
-        syncedToSheets: false,
-      },
-    },
+    userName: 'Kamu',
+    habits: [],
+    moods: {},
+    resolutions: [],
+    dailyNotes: {},
+    savedDays: {},
   };
 }
 
 function normalizeLoadedData(parsed: Partial<HabbiesData>): HabbiesData {
-  const habits: HabitItem[] = Array.isArray(parsed.habits)
-    ? parsed.habits.map((h) => ({
-        id: h.id || `h-${Math.random().toString(36).slice(2, 8)}`,
-        name: h.name || 'Aktivitas',
-        icon: h.icon || '✨',
-        category: h.category || 'Produktivitas',
-        targetPerWeek: typeof h.targetPerWeek === 'number' ? h.targetPerWeek : 7,
-        createdAt: h.createdAt || getTodayKey(),
-        logs: h.logs && typeof h.logs === 'object' ? h.logs : {},
-      }))
+  const habits: ActivityItem[] = Array.isArray(parsed.habits)
+    ? parsed.habits.map((raw) => {
+        const legacy = raw as Partial<ActivityItem> & { category?: string };
+        const type: ActivityType =
+          legacy.type === 'counter' || legacy.type === 'duration' || legacy.type === 'check'
+            ? legacy.type
+            : 'check';
+        const rawLogs = (legacy.logs && typeof legacy.logs === 'object' ? legacy.logs : {}) as Record<
+          string,
+          number | boolean
+        >;
+        const normalizedLogs: Record<string, number> = {};
+        Object.entries(rawLogs).forEach(([k, v]) => {
+          const num = typeof v === 'boolean' ? (v ? 1 : 0) : Number(v || 0);
+          if (num > 0) normalizedLogs[k] = num;
+        });
+
+        return {
+          id: legacy.id || `act-${Math.random().toString(36).slice(2, 8)}`,
+          name: legacy.name || 'Aktivitas',
+          icon: legacy.icon || '✨',
+          tag: legacy.tag || legacy.category || 'Umum',
+          priority:
+            legacy.priority === 'Tinggi' || legacy.priority === 'Santai'
+              ? legacy.priority
+              : 'Sedang',
+          type,
+          targetValue: type === 'check' ? 1 : Math.max(1, Number(legacy.targetValue || 1)),
+          unit:
+            legacy.unit ||
+            (type === 'duration' ? 'menit' : type === 'counter' ? 'kali' : 'ceklis'),
+          targetPerWeek: Math.min(7, Math.max(1, Number(legacy.targetPerWeek || 7))),
+          createdAt: legacy.createdAt || getTodayKey(),
+          logs: normalizedLogs,
+        };
+      })
     : [];
 
   return {
-    userName: parsed.userName || 'Bara',
+    userName: parsed.userName || 'Kamu',
     habits,
     moods: parsed.moods && typeof parsed.moods === 'object' ? parsed.moods : {},
     resolutions: Array.isArray(parsed.resolutions) ? parsed.resolutions : [],
@@ -231,13 +213,24 @@ function normalizeLoadedData(parsed: Partial<HabbiesData>): HabbiesData {
 function loadInitialData(): HabbiesData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createSeedData();
+    if (!raw) return createCleanEmptyData();
     const parsed = JSON.parse(raw) as Partial<HabbiesData>;
-    if (!parsed || !Array.isArray(parsed.habits)) return createSeedData();
+    if (!parsed || !Array.isArray(parsed.habits)) return createCleanEmptyData();
     return normalizeLoadedData(parsed);
   } catch {
-    return createSeedData();
+    return createCleanEmptyData();
   }
+}
+
+export interface CreateActivityInput {
+  name: string;
+  icon?: string;
+  tag?: string;
+  priority?: ActivityPriority;
+  type?: ActivityType;
+  targetValue?: number;
+  unit?: string;
+  targetPerWeek?: number;
 }
 
 export function useHabbiesStore() {
@@ -245,26 +238,43 @@ export function useHabbiesStore() {
   const [syncConfig, setSyncConfig] = useState<GoogleSheetsConfig>(loadGoogleSheetsConfig);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
   const [syncMessage, setSyncMessage] = useState<string>('');
+  const [syncLogs, setSyncLogs] = useState<SyncLogEntry[]>([]);
+  const [lastLocalSavedAt, setLastLocalSavedAt] = useState<string | null>(null);
+
   const autoSyncTimerRef = useRef<number | null>(null);
   const isFirstRenderRef = useRef(true);
+  const latestChangedDateRef = useRef<string>(getTodayKey());
 
   const isSheetsConnected = isValidAppsScriptUrl(syncConfig.webAppUrl);
 
-  // Persist local data immediately
+  const pushSyncLog = (entry: Omit<SyncLogEntry, 'id' | 'time'>) => {
+    setSyncLogs((prev) => [
+      {
+        id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        time: formatTimeHMS(),
+        ...entry,
+      },
+      ...prev.slice(0, 24),
+    ]);
+  };
+
+  // Persist local data cleanly
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      if (!isFirstRenderRef.current) {
+        setLastLocalSavedAt(formatTimeHMS());
+      }
     } catch {
-      // Ignore storage quota errors
+      // ignore
     }
   }, [data]);
 
-  // Persist Google Sheets sync config
   useEffect(() => {
     saveGoogleSheetsConfig(syncConfig);
   }, [syncConfig]);
 
-  // Optional debounced auto-sync to Google Sheets when connected & autoSync is enabled
+  // Real-time debounced auto-sync (1.2s) to Google Sheets when connected
   useEffect(() => {
     if (isFirstRenderRef.current) {
       isFirstRenderRef.current = false;
@@ -276,6 +286,7 @@ export function useHabbiesStore() {
       window.clearTimeout(autoSyncTimerRef.current);
     }
 
+    const targetDate = latestChangedDateRef.current || getTodayKey();
     autoSyncTimerRef.current = window.setTimeout(async () => {
       setSyncStatus('syncing');
       const res = await pushToGoogleSheets(
@@ -283,22 +294,38 @@ export function useHabbiesStore() {
         syncConfig.secretToken,
         data,
         'saveDaily',
-        getTodayKey()
+        targetDate
       );
       if (res.ok) {
+        const syncedAt = res.syncedAt || new Date().toISOString();
         setSyncStatus('synced');
-        setSyncMessage('Auto-sync ke Google Sheets berhasil.');
+        setSyncMessage(`Real-time sync berhasil (${res.latencyMs ?? 0}ms).`);
         setSyncConfig((prev) => ({
           ...prev,
           spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
           spreadsheetUrl: res.spreadsheetUrl || prev.spreadsheetUrl,
-          lastSyncedAt: res.syncedAt || new Date().toISOString(),
+          lastSyncedAt: syncedAt,
+          lastSyncedWib: res.syncedAtWib || `${formatTimeHMS()} WIB`,
         }));
+        pushSyncLog({
+          target: 'Google Sheets',
+          action: 'Auto-Sync Harian',
+          detail: `Tanggal ${targetDate} (${data.habits.length} aktivitas)`,
+          ok: true,
+          latencyMs: res.latencyMs,
+        });
       } else {
         setSyncStatus('error');
         setSyncMessage(res.error || 'Auto-sync gagal.');
+        pushSyncLog({
+          target: 'Google Sheets',
+          action: 'Auto-Sync Gagal',
+          detail: res.error || 'Cek koneksi Apps Script',
+          ok: false,
+          latencyMs: res.latencyMs,
+        });
       }
-    }, 2400);
+    }, 1200);
 
     return () => {
       if (autoSyncTimerRef.current) {
@@ -312,61 +339,111 @@ export function useHabbiesStore() {
     setData((prev) => ({ ...prev, userName: name }));
   };
 
-  const addHabit = (
-    name: string,
-    icon: string,
-    category: HabitCategory,
-    targetPerWeek = 7
-  ) => {
-    const trimmed = name.trim();
+  const addActivity = (input: CreateActivityInput) => {
+    const trimmed = input.name.trim();
     if (!trimmed) return;
-    const newHabit: HabitItem = {
-      id: `h-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    const type: ActivityType = input.type || 'check';
+    const defaultUnit = type === 'duration' ? 'menit' : type === 'counter' ? 'kali' : 'ceklis';
+    const newItem: ActivityItem = {
+      id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: trimmed,
-      icon: icon || '✨',
-      category,
-      targetPerWeek: Math.min(7, Math.max(1, targetPerWeek)),
+      icon: input.icon?.trim() || '📌',
+      tag: input.tag?.trim() || 'Umum',
+      priority: input.priority || 'Sedang',
+      type,
+      targetValue: type === 'check' ? 1 : Math.max(1, Number(input.targetValue || 1)),
+      unit: input.unit?.trim() || defaultUnit,
+      targetPerWeek: Math.min(7, Math.max(1, Number(input.targetPerWeek || 7))),
       createdAt: getTodayKey(),
       logs: {},
     };
-    setData((prev) => ({ ...prev, habits: [...prev.habits, newHabit] }));
+    latestChangedDateRef.current = getTodayKey();
+    setData((prev) => ({ ...prev, habits: [...prev.habits, newItem] }));
   };
 
-  const updateHabit = (
+  const updateActivity = (
     id: string,
-    updates: Partial<Pick<HabitItem, 'name' | 'icon' | 'category' | 'targetPerWeek'>>
+    updates: Partial<
+      Pick<ActivityItem, 'name' | 'icon' | 'tag' | 'priority' | 'type' | 'targetValue' | 'unit' | 'targetPerWeek'>
+    >
   ) => {
     setData((prev) => ({
       ...prev,
-      habits: prev.habits.map((h) =>
-        h.id === id
-          ? {
-              ...h,
-              ...updates,
-              name: updates.name !== undefined ? updates.name.trim() || h.name : h.name,
-            }
-          : h
-      ),
+      habits: prev.habits.map((h) => {
+        if (h.id !== id) return h;
+        const nextType = updates.type ?? h.type;
+        return {
+          ...h,
+          ...updates,
+          name: updates.name !== undefined ? updates.name.trim() || h.name : h.name,
+          tag: updates.tag !== undefined ? updates.tag.trim() || 'Umum' : h.tag,
+          type: nextType,
+          targetValue:
+            nextType === 'check'
+              ? 1
+              : Math.max(1, Number(updates.targetValue ?? h.targetValue ?? 1)),
+        };
+      }),
     }));
   };
 
-  const deleteHabit = (id: string) => {
+  const deleteActivity = (id: string) => {
     setData((prev) => ({
       ...prev,
       habits: prev.habits.filter((h) => h.id !== id),
     }));
   };
 
-  const toggleHabitDate = (habitId: string, dateKey: string) => {
+  const setActivityValueOnDate = (activityId: string, dateKey: string, nextValue: number) => {
+    latestChangedDateRef.current = dateKey;
+    const cleanVal = Math.max(0, Math.round(nextValue * 10) / 10);
     setData((prev) => ({
       ...prev,
       habits: prev.habits.map((h) => {
-        if (h.id !== habitId) return h;
+        if (h.id !== activityId) return h;
         const nextLogs = { ...h.logs };
-        if (nextLogs[dateKey]) {
+        if (cleanVal <= 0) {
           delete nextLogs[dateKey];
         } else {
-          nextLogs[dateKey] = true;
+          nextLogs[dateKey] = cleanVal;
+        }
+        return { ...h, logs: nextLogs };
+      }),
+    }));
+  };
+
+  const toggleActivityCheckOnDate = (activityId: string, dateKey: string) => {
+    latestChangedDateRef.current = dateKey;
+    setData((prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) => {
+        if (h.id !== activityId) return h;
+        const target = h.type === 'check' ? 1 : Math.max(1, h.targetValue || 1);
+        const alreadyDone = isActivityCompletedOnDate(h, dateKey);
+        const nextLogs = { ...h.logs };
+        if (alreadyDone) {
+          delete nextLogs[dateKey];
+        } else {
+          nextLogs[dateKey] = target;
+        }
+        return { ...h, logs: nextLogs };
+      }),
+    }));
+  };
+
+  const incrementActivityOnDate = (activityId: string, dateKey: string, delta: number) => {
+    latestChangedDateRef.current = dateKey;
+    setData((prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) => {
+        if (h.id !== activityId) return h;
+        const current = Number(h.logs[dateKey] || 0);
+        const nextVal = Math.max(0, Math.round((current + delta) * 10) / 10);
+        const nextLogs = { ...h.logs };
+        if (nextVal <= 0) {
+          delete nextLogs[dateKey];
+        } else {
+          nextLogs[dateKey] = nextVal;
         }
         return { ...h, logs: nextLogs };
       }),
@@ -374,6 +451,7 @@ export function useHabbiesStore() {
   };
 
   const setDailyNote = (dateKey: string, note: string) => {
+    latestChangedDateRef.current = dateKey;
     setData((prev) => ({
       ...prev,
       dailyNotes: {
@@ -384,6 +462,7 @@ export function useHabbiesStore() {
   };
 
   const setMoodForDate = (dateKey: string, mood: MoodId, note: string) => {
+    latestChangedDateRef.current = dateKey;
     setData((prev) => ({
       ...prev,
       moods: {
@@ -397,9 +476,9 @@ export function useHabbiesStore() {
     const trimmed = title.trim();
     if (!trimmed) return;
     const newRes: ResolutionItem = {
-      id: `r-${Date.now()}`,
+      id: `res-${Date.now()}`,
       title: trimmed,
-      why: why.trim() || 'Untuk menjadi versi terbaik diriku di 2027.',
+      why: why.trim() || 'Target personal yang ingin dicapai.',
       months: Array(12).fill(false),
     };
     setData((prev) => ({ ...prev, resolutions: [...prev.resolutions, newRes] }));
@@ -424,14 +503,17 @@ export function useHabbiesStore() {
     }));
   };
 
-  /**
-   * Explicit "Save Progress Per Daily":
-   * Records a permanent daily snapshot in localStorage AND pushes to Google Sheets if connected.
-   */
   const saveDailyProgress = async (dateKey: string) => {
-    const doneCount = data.habits.filter((h) => Boolean(h.logs[dateKey])).length;
     const totalHabits = data.habits.length;
-    const pct = totalHabits > 0 ? Math.round((doneCount / totalHabits) * 100) : 0;
+    const doneCount = data.habits.filter((h) => isActivityCompletedOnDate(h, dateKey)).length;
+    const pct =
+      totalHabits > 0
+        ? Math.round(
+            (data.habits.reduce((acc, h) => acc + getActivityProgressRatio(h, dateKey), 0) /
+              totalHabits) *
+              100
+          )
+        : 0;
     const nowIso = new Date().toISOString();
 
     const nextRecord: DailySaveRecord = {
@@ -455,7 +537,13 @@ export function useHabbiesStore() {
 
     if (!isSheetsConnected) {
       setSyncStatus('idle');
-      setSyncMessage(`Progress ${dateKey} tersimpan di perangkat (hubungkan Google Sheets untuk sync cloud).`);
+      setSyncMessage(`Progress ${dateKey} tersimpan di browser lokal.`);
+      pushSyncLog({
+        target: 'Lokal',
+        action: 'Simpan Harian',
+        detail: `Tanggal ${dateKey} (${doneCount}/${totalHabits} selesai · ${pct}%)`,
+        ok: true,
+      });
       return { ok: true, syncedToSheets: false };
     }
 
@@ -484,14 +572,29 @@ export function useHabbiesStore() {
         spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
         spreadsheetUrl: res.spreadsheetUrl || prev.spreadsheetUrl,
         lastSyncedAt: syncedAt,
+        lastSyncedWib: res.syncedAtWib || `${formatTimeHMS()} WIB`,
       }));
       setSyncStatus('synced');
-      setSyncMessage(`Progress ${dateKey} tersimpan di Google Sheets (${res.spreadsheetName || 'Google Drive'})!`);
+      setSyncMessage(`Progress ${dateKey} tersinkron real-time ke Google Sheets (${res.latencyMs ?? 0}ms)!`);
+      pushSyncLog({
+        target: 'Google Sheets',
+        action: 'Simpan Harian',
+        detail: `Tanggal ${dateKey} (${doneCount}/${totalHabits} selesai · ${pct}%)`,
+        ok: true,
+        latencyMs: res.latencyMs,
+      });
       return { ok: true, syncedToSheets: true };
     }
 
     setSyncStatus('error');
-    setSyncMessage(res.error || 'Gagal sync ke Google Sheets (data tetap aman di lokal).');
+    setSyncMessage(res.error || 'Gagal sync ke Google Sheets (tersimpan aman di lokal).');
+    pushSyncLog({
+      target: 'Google Sheets',
+      action: 'Simpan Harian Gagal',
+      detail: res.error || 'Cek Web App URL / Token',
+      ok: false,
+      latencyMs: res.latencyMs,
+    });
     return { ok: false, syncedToSheets: false, error: res.error };
   };
 
@@ -508,11 +611,25 @@ export function useHabbiesStore() {
         spreadsheetUrl: res.spreadsheetUrl,
       }));
       setSyncStatus('synced');
-      setSyncMessage(`Terhubung ke "${res.spreadsheetName || 'Google Sheets'}" di Google Drive!`);
+      setSyncMessage(`Terhubung ke "${res.spreadsheetName || 'Google Sheets'}" (${res.latencyMs ?? 0}ms)!`);
+      pushSyncLog({
+        target: 'Google Sheets',
+        action: 'Koneksi Berhasil',
+        detail: res.spreadsheetName || 'Google Drive Spreadsheet',
+        ok: true,
+        latencyMs: res.latencyMs,
+      });
       return { ok: true, res };
     }
     setSyncStatus('error');
     setSyncMessage(res.error || 'Koneksi gagal.');
+    pushSyncLog({
+      target: 'Google Sheets',
+      action: 'Koneksi Gagal',
+      detail: res.error || 'URL atau token tidak valid',
+      ok: false,
+      latencyMs: res.latencyMs,
+    });
     return { ok: false, res };
   };
 
@@ -523,7 +640,7 @@ export function useHabbiesStore() {
       return false;
     }
     setSyncStatus('syncing');
-    setSyncMessage('Menyinkronkan seluruh data & format tab ke Google Sheets...');
+    setSyncMessage('Menyinkronkan seluruh data ke Google Sheets...');
     const res = await pushToGoogleSheets(
       syncConfig.webAppUrl,
       syncConfig.secretToken,
@@ -538,6 +655,7 @@ export function useHabbiesStore() {
         spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
         spreadsheetUrl: res.spreadsheetUrl || prev.spreadsheetUrl,
         lastSyncedAt: syncedAt,
+        lastSyncedWib: res.syncedAtWib || `${formatTimeHMS()} WIB`,
       }));
       setData((prev) => {
         const updatedSaved = { ...prev.savedDays };
@@ -547,11 +665,25 @@ export function useHabbiesStore() {
         return { ...prev, savedDays: updatedSaved };
       });
       setSyncStatus('synced');
-      setSyncMessage('Seluruh data berhasil ditulis ke 7 tab Google Sheets di Google Drive!');
+      setSyncMessage(`Seluruh 7 tab Google Sheets diperbarui (${res.latencyMs ?? 0}ms)!`);
+      pushSyncLog({
+        target: 'Google Sheets',
+        action: 'Push Semua Data',
+        detail: `${data.habits.length} aktivitas disinkronkan`,
+        ok: true,
+        latencyMs: res.latencyMs,
+      });
       return true;
     }
     setSyncStatus('error');
     setSyncMessage(res.error || 'Gagal menyinkronkan ke Google Sheets.');
+    pushSyncLog({
+      target: 'Google Sheets',
+      action: 'Push Gagal',
+      detail: res.error || 'Error jaringan',
+      ok: false,
+      latencyMs: res.latencyMs,
+    });
     return false;
   };
 
@@ -562,7 +694,7 @@ export function useHabbiesStore() {
       return false;
     }
     setSyncStatus('syncing');
-    setSyncMessage('Mengambil data terbaru dari Google Drive...');
+    setSyncMessage('Mengambil data real-time dari Google Drive...');
     const res = await pullFromGoogleSheets(syncConfig.webAppUrl, syncConfig.secretToken);
     if (res.ok && res.data) {
       setData(normalizeLoadedData(res.data));
@@ -571,14 +703,22 @@ export function useHabbiesStore() {
         spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
         spreadsheetUrl: res.spreadsheetUrl || prev.spreadsheetUrl,
         lastSyncedAt: new Date().toISOString(),
+        lastSyncedWib: `${formatTimeHMS()} WIB`,
       }));
       setSyncStatus('synced');
-      setSyncMessage('Data dari Google Sheets berhasil dipulihkan ke perangkat ini!');
+      setSyncMessage(`Data dari Google Drive berhasil dipulihkan (${res.latencyMs ?? 0}ms)!`);
+      pushSyncLog({
+        target: 'Google Sheets',
+        action: 'Pull dari Drive',
+        detail: `Memuat ${res.data.habits?.length ?? 0} aktivitas`,
+        ok: true,
+        latencyMs: res.latencyMs,
+      });
       return true;
     }
     if (res.ok && !res.data) {
       setSyncStatus('idle');
-      setSyncMessage('Google Sheets terhubung, tetapi belum ada snapshot data. Klik "Push Semua ke Sheets" dulu.');
+      setSyncMessage('Google Sheets masih kosong. Tambahkan aktivitas dulu lalu klik Push.');
       return false;
     }
     setSyncStatus('error');
@@ -587,9 +727,7 @@ export function useHabbiesStore() {
   };
 
   const exportJson = () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], {
-      type: 'application/json',
-    });
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -611,15 +749,17 @@ export function useHabbiesStore() {
 
   const exportHabitsCsv = () => {
     const days = getLastNDays(30);
-    const header = ['Aktivitas', 'Kategori', 'Target/Minggu', 'Total Centang', ...days.map((d) => d.key)];
+    const header = ['Aktivitas', 'Tag', 'Prioritas', 'Tipe', 'Target', 'Total Selesai', ...days.map((d) => d.key)];
     const rows = data.habits.map((h) => {
-      const total = Object.values(h.logs).filter(Boolean).length;
+      const total = Object.keys(h.logs).filter((d) => isActivityCompletedOnDate(h, d)).length;
       return [
         `"${h.name.replace(/"/g, '""')}"`,
-        h.category,
-        String(h.targetPerWeek || 7),
+        `"${h.tag.replace(/"/g, '""')}"`,
+        h.priority,
+        h.type,
+        `"${h.targetValue} ${h.unit}"`,
         String(total),
-        ...days.map((d) => (h.logs[d.key] ? 'TRUE' : 'FALSE')),
+        ...days.map((d) => String(h.logs[d.key] || 0)),
       ].join(',');
     });
     const csv = [header.join(','), ...rows].join('\n');
@@ -636,37 +776,43 @@ export function useHabbiesStore() {
     downloadFullSpreadsheetWorkbook(data, getTodayKey());
   };
 
-  const resetDemoData = () => {
-    setData(createSeedData());
+  const clearAllData = () => {
+    setData(createCleanEmptyData());
+    setSyncLogs([]);
+    setSyncMessage('Semua data dibersihkan. Progres dimulai dari 0.');
   };
 
-  // Derived Analytics
+  // Real-Time Derived Analytics (strictly 0 when empty!)
   const stats = useMemo(() => {
     const todayKey = getTodayKey();
     const last7 = getLastNDays(7);
-    const allLoggedDates = new Set<string>();
+    const allCompletedDates = new Set<string>();
     let totalCheckmarks = 0;
 
     data.habits.forEach((h) => {
-      Object.entries(h.logs).forEach(([k, val]) => {
-        if (val) {
+      Object.keys(h.logs).forEach((dateKey) => {
+        if (isActivityCompletedOnDate(h, dateKey)) {
           totalCheckmarks += 1;
-          allLoggedDates.add(k);
+          allCompletedDates.add(dateKey);
         }
       });
     });
 
+    // Current streak (0 if no completed activity yet)
     let currentStreak = 0;
-    const cursor = new Date();
-    if (!allLoggedDates.has(formatDateKey(cursor))) {
-      cursor.setDate(cursor.getDate() - 1);
-    }
-    while (allLoggedDates.has(formatDateKey(cursor))) {
-      currentStreak += 1;
-      cursor.setDate(cursor.getDate() - 1);
+    if (allCompletedDates.size > 0) {
+      const cursor = new Date();
+      if (!allCompletedDates.has(formatDateKey(cursor))) {
+        cursor.setDate(cursor.getDate() - 1);
+      }
+      while (allCompletedDates.has(formatDateKey(cursor))) {
+        currentStreak += 1;
+        cursor.setDate(cursor.getDate() - 1);
+      }
     }
 
-    const sortedDates = Array.from(allLoggedDates).sort();
+    // Best streak (0 if empty)
+    const sortedDates = Array.from(allCompletedDates).sort();
     let bestStreak = 0;
     let running = 0;
     for (let i = 0; i < sortedDates.length; i++) {
@@ -681,29 +827,54 @@ export function useHabbiesStore() {
       if (running > bestStreak) bestStreak = running;
     }
 
+    // Only count missed days if user actually has historical activity (so brand-new 0-state isn't falsely melted!)
     let missedDaysInRow = 0;
-    for (let i = 0; i < 7; i++) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      if (allLoggedDates.has(formatDateKey(d))) break;
-      missedDaysInRow += 1;
+    if (allCompletedDates.size > 0) {
+      for (let i = 0; i < 7; i++) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        if (allCompletedDates.has(formatDateKey(d))) break;
+        missedDaysInRow += 1;
+      }
     }
 
-    const totalPossible7 = Math.max(1, data.habits.length * 7);
-    let done7 = 0;
     const dailyRates = last7.map((day) => {
-      const count = data.habits.filter((h) => h.logs[day.key]).length;
-      done7 += count;
+      if (data.habits.length === 0) {
+        return { ...day, count: 0, pct: 0 };
+      }
+      const count = data.habits.filter((h) => isActivityCompletedOnDate(h, day.key)).length;
+      const ratioSum = data.habits.reduce(
+        (sum, h) => sum + getActivityProgressRatio(h, day.key),
+        0
+      );
       return {
         ...day,
         count,
-        pct: data.habits.length > 0 ? Math.round((count / data.habits.length) * 100) : 0,
+        pct: Math.round((ratioSum / data.habits.length) * 100),
       };
     });
 
-    const weeklyConsistencyPct = Math.round((done7 / totalPossible7) * 100);
-    const todayDoneCount = data.habits.filter((h) => h.logs[todayKey]).length;
-    const overallStage: CatStage = getStageFromChecks(Math.floor(totalCheckmarks / 2));
+    const weeklyConsistencyPct =
+      data.habits.length === 0
+        ? 0
+        : Math.round(dailyRates.reduce((acc, d) => acc + d.pct, 0) / dailyRates.length);
+
+    const todayDoneCount = data.habits.filter((h) => isActivityCompletedOnDate(h, todayKey)).length;
+    const todayPct =
+      data.habits.length === 0
+        ? 0
+        : Math.round(
+            (data.habits.reduce((acc, h) => acc + getActivityProgressRatio(h, todayKey), 0) /
+              data.habits.length) *
+              100
+          );
+
+    const overallStage: CatStage = getStageFromChecks(totalCheckmarks);
+    const overallStagePct = Math.min(100, Math.round((totalCheckmarks / 15) * 100));
+
+    const uniqueTags = Array.from(
+      new Set(data.habits.map((h) => h.tag).filter(Boolean))
+    ).sort();
 
     const savedHistoryList = Object.values(data.savedDays).sort((a, b) =>
       b.dateKey.localeCompare(a.dateKey)
@@ -715,11 +886,14 @@ export function useHabbiesStore() {
       currentStreak,
       bestStreak,
       missedDaysInRow,
-      isKikoMelted: missedDaysInRow >= 3,
+      isKikoMelted: allCompletedDates.size > 0 && missedDaysInRow >= 3,
       weeklyConsistencyPct,
       todayDoneCount,
+      todayPct,
       dailyRates,
       overallStage,
+      overallStagePct,
+      uniqueTags,
       savedHistoryList,
     };
   }, [data.habits, data.savedDays]);
@@ -731,12 +905,16 @@ export function useHabbiesStore() {
     setSyncConfig,
     syncStatus,
     syncMessage,
+    syncLogs,
+    lastLocalSavedAt,
     isSheetsConnected,
     setUserName,
-    addHabit,
-    updateHabit,
-    deleteHabit,
-    toggleHabitDate,
+    addActivity,
+    updateActivity,
+    deleteActivity,
+    setActivityValueOnDate,
+    toggleActivityCheckOnDate,
+    incrementActivityOnDate,
     setDailyNote,
     setMoodForDate,
     addResolution,
@@ -750,6 +928,6 @@ export function useHabbiesStore() {
     importJson,
     exportHabitsCsv,
     exportFullWorkbook,
-    resetDemoData,
+    clearAllData,
   };
 }

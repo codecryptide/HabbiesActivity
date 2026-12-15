@@ -1,29 +1,31 @@
 import React, { useRef, useState } from 'react';
 import {
+  Activity,
   Check,
   Cloud,
   CloudOff,
   Copy,
   Download,
+  DownloadCloud,
   ExternalLink,
   FileCode2,
   FileSpreadsheet,
   RefreshCw,
-  RotateCcw,
   ShieldCheck,
+  Trash2,
   Upload,
   UploadCloud,
-  DownloadCloud,
 } from 'lucide-react';
 import appsScriptCode from '../../../google-apps-script/Code.gs?raw';
 import { GoogleSheetsConfig } from '../../services/googleSheetsSync';
-import { SyncStatus } from '../../hooks/useHabbiesStore';
+import { SyncLogEntry, SyncStatus } from '../../hooks/useHabbiesStore';
 
 interface GoogleSheetsSyncPanelProps {
   syncConfig: GoogleSheetsConfig;
   setSyncConfig: React.Dispatch<React.SetStateAction<GoogleSheetsConfig>>;
   syncStatus: SyncStatus;
   syncMessage: string;
+  syncLogs: SyncLogEntry[];
   isSheetsConnected: boolean;
   onTestConnect: (url: string, token: string) => Promise<{ ok: boolean }>;
   onSyncAll: () => Promise<boolean>;
@@ -32,7 +34,7 @@ interface GoogleSheetsSyncPanelProps {
   onExportCsv: () => void;
   onExportJson: () => void;
   onImportJson: (raw: string) => boolean;
-  onResetDemo: () => void;
+  onClearAllData: () => void;
 }
 
 export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
@@ -40,6 +42,7 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
   setSyncConfig,
   syncStatus,
   syncMessage,
+  syncLogs,
   isSheetsConnected,
   onTestConnect,
   onSyncAll,
@@ -48,12 +51,13 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
   onExportCsv,
   onExportJson,
   onImportJson,
-  onResetDemo,
+  onClearAllData,
 }) => {
   const [urlInput, setUrlInput] = useState(syncConfig.webAppUrl);
   const [tokenInput, setTokenInput] = useState(syncConfig.secretToken);
   const [copiedScript, setCopiedScript] = useState(false);
   const [showScriptPreview, setShowScriptPreview] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -90,6 +94,7 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
       spreadsheetName: undefined,
       spreadsheetUrl: undefined,
       lastSyncedAt: undefined,
+      lastSyncedWib: undefined,
     }));
   };
 
@@ -115,7 +120,7 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
       {/* Live Status Banner */}
       <div
         className={`sticker-card p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-          isSheetsConnected ? 'bg-matcha-soft' : 'bg-butter-soft'
+          isSheetsConnected ? 'bg-matcha-soft' : 'bg-white'
         }`}
       >
         <div className="flex items-start gap-3.5">
@@ -129,17 +134,11 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-mono text-xs font-bold bg-white border-2 border-ink px-2.5 py-0.5 rounded-lg">
-                {isSheetsConnected ? '✓ TERHUBUNG KE GOOGLE DRIVE' : 'MODE LOKAL (OFFLINE READY)'}
+                {isSheetsConnected ? '● REAL-TIME GOOGLE DRIVE SYNC' : '○ MODE LOKAL (BELUM TERHUBUNG)'}
               </span>
-              {syncConfig.lastSyncedAt && (
+              {syncConfig.lastSyncedWib && (
                 <span className="font-mono text-[11px] font-bold text-slateink">
-                  Sync terakhir:{' '}
-                  {new Date(syncConfig.lastSyncedAt).toLocaleString('id-ID', {
-                    day: '2-digit',
-                    month: 'short',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
+                  Terakhir sync: {syncConfig.lastSyncedWib}
                 </span>
               )}
             </div>
@@ -150,7 +149,7 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
             </h2>
             <p className="text-xs sm:text-sm font-semibold text-slateink mt-0.5">
               {syncMessage ||
-                'Simpan progress harianmu langsung ke Google Sheets pribadi (otomatis membentuk 7 tab terformat rapi) — gratis & 100% milikmu.'}
+                'Setiap aktivitas, nilai angka, durasi timer, dan catatan harian tersimpan real-time ke Google Sheets di Google Drive Anda.'}
             </p>
           </div>
         </div>
@@ -163,14 +162,14 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
             className="pop-btn pop-btn-cobalt px-4 py-2.5 text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 shrink-0"
           >
             <FileSpreadsheet className="w-4 h-4" />
-            <span>Buka di Google Sheets</span>
+            <span>Buka File di Drive</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
         )}
       </div>
 
       <div className="grid lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Connection Form & Two-Way Sync Actions (6 cols) */}
+        {/* Left: Connection Form + Real-Time Sync Log + Local Export (6 cols) */}
         <div className="lg:col-span-6 space-y-6">
           <form onSubmit={handleConnectSubmit} className="sticker-card p-6 bg-white space-y-4">
             <div className="flex items-center justify-between gap-2">
@@ -197,7 +196,7 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
 
             <div>
               <label className="block font-mono text-[11px] font-bold text-slateink mb-1">
-                PERSONAL SYNC TOKEN (HARUS SAMA DENGAN SECRET_TOKEN DI Code.gs)
+                PERSONAL SYNC TOKEN (SAMA DENGAN SECRET_TOKEN DI Code.gs)
               </label>
               <input
                 type="text"
@@ -210,9 +209,9 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
 
             <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-paper border-2 border-ink cursor-pointer">
               <div>
-                <div className="font-bold text-sm text-ink">Auto-Sync Otomatis ke Google Sheets</div>
+                <div className="font-bold text-sm text-ink">Auto-Sync Real-Time (1.2 detik)</div>
                 <div className="text-xs font-semibold text-slateink">
-                  Otomatis kirim progress harian 2 detik setelah kamu centang habit atau simpan mood.
+                  Otomatis kirim progress ke Google Sheets segera setelah kamu menambah atau mengubah aktivitas.
                 </div>
               </div>
               <input
@@ -246,7 +245,6 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
               )}
             </div>
 
-            {/* Manual Push / Pull Two-Way Sync */}
             <div className="pt-4 border-t-2 border-dashed border-ink/20 grid sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
@@ -269,54 +267,101 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
             </div>
           </form>
 
-          {/* Local Export / Multi-Sheet Workbook / Backup */}
+          {/* Real-Time Sync Activity Monitor */}
           <div className="sticker-card p-6 bg-white">
-            <h3 className="font-display font-extrabold text-xl text-ink">
-              Export Multi-Tab Workbook &amp; Backup Lokal
-            </h3>
-            <p className="mt-1 text-xs sm:text-sm font-semibold text-slateink">
-              Unduh file workbook multi-tab siap upload langsung ke Google Drive, CSV 30 hari, atau
-              backup penuh JSON.
-            </p>
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <Activity className="w-5 h-5 text-matcha-deep" />
+                <h3 className="font-display font-extrabold text-lg text-ink">
+                  Log Real-Time Sinkronisasi
+                </h3>
+              </div>
+              <span className="font-mono text-[10px] font-bold bg-paper border border-ink px-2 py-0.5 rounded">
+                {syncLogs.length} EVENT
+              </span>
+            </div>
 
+            {syncLogs.length === 0 ? (
+              <p className="text-xs font-semibold text-slateink bg-paper border-2 border-dashed border-ink/20 rounded-xl p-4 text-center">
+                Belum ada riwayat sinkronisasi pada sesi ini. Setiap kali kamu menyimpan progres harian,
+                log real-time dengan jam &amp; kecepatan sync akan muncul di sini.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                {syncLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-ink/20 bg-paper text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-mono font-bold text-ink">{log.time}</span>
+                        <span
+                          className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                            log.target === 'Google Sheets'
+                              ? 'bg-matcha-soft text-ink'
+                              : 'bg-butter-soft text-ink'
+                          }`}
+                        >
+                          {log.target}
+                        </span>
+                        <span className="font-bold text-ink">{log.action}</span>
+                      </div>
+                      <div className="text-[11px] text-slateink truncate mt-0.5">{log.detail}</div>
+                    </div>
+                    <div className="text-right shrink-0 font-mono text-[10px] font-bold">
+                      <div className={log.ok ? 'text-matcha-deep' : 'text-tangerine-deep'}>
+                        {log.ok ? '✓ OK' : '✕ ERR'}
+                      </div>
+                      {log.latencyMs !== undefined && (
+                        <div className="text-slateink">{log.latencyMs}ms</div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Export / Backup / Clear All */}
+          <div className="sticker-card p-6 bg-white">
+            <h3 className="font-display font-extrabold text-lg text-ink">
+              Export Workbook &amp; Manajemen Data
+            </h3>
             {backupNotice && (
               <div className="mt-3 p-3 rounded-xl bg-matcha-soft border-2 border-ink text-xs font-extrabold text-ink">
                 {backupNotice}
               </div>
             )}
-
-            <div className="mt-4 flex flex-wrap gap-2.5">
+            <div className="mt-4 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={onExportWorkbook}
-                className="pop-btn pop-btn-matcha px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5"
+                className="pop-btn pop-btn-matcha px-3.5 py-2 text-xs inline-flex items-center gap-1.5"
               >
                 <FileSpreadsheet className="w-4 h-4" />
-                <span>Download Workbook (.xls)</span>
+                <span>Workbook (.xls)</span>
               </button>
-
               <button
                 type="button"
                 onClick={onExportCsv}
-                className="pop-btn pop-btn-white px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5"
+                className="pop-btn pop-btn-white px-3.5 py-2 text-xs inline-flex items-center gap-1.5"
               >
                 <Download className="w-4 h-4" />
-                <span>Export CSV 30 Hari</span>
+                <span>CSV 30 Hari</span>
               </button>
-
               <button
                 type="button"
                 onClick={onExportJson}
-                className="pop-btn pop-btn-white px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5"
+                className="pop-btn pop-btn-white px-3.5 py-2 text-xs inline-flex items-center gap-1.5"
               >
                 <Download className="w-4 h-4" />
                 <span>Backup JSON</span>
               </button>
-
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="pop-btn pop-btn-white px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5"
+                className="pop-btn pop-btn-white px-3.5 py-2 text-xs inline-flex items-center gap-1.5"
               >
                 <Upload className="w-4 h-4" />
                 <span>Restore JSON</span>
@@ -328,15 +373,44 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
                 onChange={handleImportFile}
                 className="hidden"
               />
+            </div>
 
-              <button
-                type="button"
-                onClick={onResetDemo}
-                className="px-3.5 py-2.5 rounded-xl border-2 border-ink/30 text-xs font-bold text-slateink hover:text-tangerine-deep hover:border-ink inline-flex items-center gap-1.5"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset Data</span>
-              </button>
+            <div className="mt-4 pt-4 border-t border-ink/15">
+              {confirmClear ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-tangerine-soft border-2 border-ink">
+                  <span className="text-xs font-extrabold text-ink">
+                    Yakin hapus semua aktivitas &amp; mulai dari 0?
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClearAllData();
+                        setConfirmClear(false);
+                      }}
+                      className="px-3 py-1 rounded-lg bg-tangerine text-white border-2 border-ink font-mono text-xs font-bold"
+                    >
+                      Ya, Kosongkan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClear(false)}
+                      className="px-3 py-1 rounded-lg bg-white border-2 border-ink font-mono text-xs font-bold"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(true)}
+                  className="text-xs font-bold text-slateink hover:text-tangerine-deep inline-flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Kosongkan Semua Data (Mulai dari 0)</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -345,10 +419,10 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
         <div className="lg:col-span-6 sticker-card p-6 bg-white space-y-5">
           <div>
             <span className="inline-flex font-mono text-[11px] font-bold bg-butter border-2 border-ink px-2.5 py-0.5 rounded-lg">
-              🚀 SETUP 2 MENIT · GRATIS SELAMANYA
+              🚀 SETUP 2 MENIT · LANGSUNG KE GOOGLE DRIVE
             </span>
             <h3 className="mt-2 font-display font-extrabold text-xl sm:text-2xl text-ink">
-              Cara Menghubungkan ke Google Drive Anda
+              Cara Menghubungkan ke Google Sheets Anda
             </h3>
           </div>
 
@@ -358,9 +432,8 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
                 1
               </span>
               <div>
-                <strong className="text-ink">Buat Google Sheets baru di Google Drive</strong> Anda
-                (misal beri nama <em>Habbies Daily Tracker</em>), lalu klik menu{' '}
-                <strong className="text-ink">Extensions → Apps Script</strong>.
+                <strong className="text-ink">Buat Google Sheets baru di Google Drive</strong> Anda,
+                lalu klik menu <strong className="text-ink">Extensions → Apps Script</strong>.
               </div>
             </li>
             <li className="flex gap-3 p-3 rounded-xl bg-paper border-2 border-ink/15">
@@ -378,8 +451,8 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
               </span>
               <div>
                 Pilih fungsi <code className="font-mono bg-butter-soft px-1.5 py-0.5 rounded text-ink">setupHabbiesWorkbook</code> di toolbar atas → klik{' '}
-                <strong className="text-ink">Run</strong> untuk otomatis membuat &amp; memformat{' '}
-                <strong className="text-ink">7 tab siap pakai</strong> di Google Sheets Anda.
+                <strong className="text-ink">Run</strong> untuk otomatis membuat{' '}
+                <strong className="text-ink">7 tab terformat rapi</strong> (dimulai bersih dari nol).
               </div>
             </li>
             <li className="flex gap-3 p-3 rounded-xl bg-paper border-2 border-ink/15">
@@ -395,19 +468,18 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
             </li>
           </ol>
 
-          {/* 7 Auto-Created Sheet Tabs Summary */}
           <div className="p-3.5 rounded-xl bg-cobalt-soft/60 border-2 border-ink">
             <div className="font-mono text-[11px] font-bold text-ink mb-2">
-              7 TAB OTOMATIS YANG DIBUAT DI GOOGLE DRIVE ANDA:
+              7 TAB OTOMATIS DI GOOGLE SHEETS ANDA:
             </div>
             <div className="flex flex-wrap gap-1.5 font-mono text-[11px] font-bold">
               {[
                 'Dashboard',
                 'Daily_Log',
-                'Habit_Matrix',
+                'Activity_Matrix',
                 'Mood_Journal',
                 'Resolusi_2027',
-                'Habits_Master',
+                'Activities_Master',
                 '_AppState_JSON',
               ].map((tab) => (
                 <span
@@ -420,7 +492,6 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
             </div>
           </div>
 
-          {/* 1-Click Copy / Download Code.gs */}
           <div className="flex flex-wrap gap-2.5">
             <button
               type="button"
