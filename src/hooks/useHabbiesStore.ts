@@ -114,7 +114,7 @@ function createSeedData(): HabbiesData {
       [d3]: { mood: 'senang', note: 'Berhasil olahraga pagi, badan terasa segar!' },
       [d4]: { mood: 'luar-biasa', note: 'Selesai deep work lebih cepat dari target.' },
       [d5]: { mood: 'senang', note: 'Konsisten minum air dan tidur tepat waktu.' },
-      [d6]: { mood: 'senang', note: 'Siap membangun aktivitas positif bareng Mochi!' },
+      [d6]: { mood: 'senang', note: 'Siap membangun aktivitas positif bareng Kiko!' },
     },
     resolutions: [
       {

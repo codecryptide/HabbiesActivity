@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
+  BatteryLow,
   CalendarHeart,
   Check,
   ChevronLeft,
@@ -18,7 +19,6 @@ import {
   Trash2,
   Trophy,
   Upload,
-  CloudRain,
 } from 'lucide-react';
 import {
   CatStage,
@@ -29,7 +29,7 @@ import {
   getStageFromChecks,
   getStageInfo,
 } from '../config/siteConfig';
-import { MochiCatRig, MochiMoodFace } from '../components/cat/MochiCatRig';
+import { KikoCatRig, KikoMoodSticker } from '../components/cat/KikoCatRig';
 import {
   HabitCategory,
   formatDateKey,
@@ -74,14 +74,12 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
 
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
   const [editingName, setEditingName] = useState(false);
-  const [previewSulking, setPreviewSulking] = useState(false);
+  const [previewMelted, setPreviewMelted] = useState(false);
 
-  // Add Habit form state
   const [newHabitName, setNewHabitName] = useState('');
-  const [newHabitIcon, setNewHabitIcon] = useState('✨');
+  const [newHabitIcon, setNewHabitIcon] = useState('⚡');
   const [newHabitCat, setNewHabitCat] = useState<HabitCategory>('Produktivitas');
 
-  // Mood Calendar state
   const [calMonth, setCalMonth] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -92,18 +90,16 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
   const [draftNote, setDraftNote] = useState<string>(selectedMoodEntry?.note ?? '');
   const [moodSavedToast, setMoodSavedToast] = useState(false);
 
-  // Add Resolution form state
   const [newResTitle, setNewResTitle] = useState('');
   const [newResWhy, setNewResWhy] = useState('');
 
-  // Backup feedback
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
 
   const daysLeft2027 = getDaysUntil2027WIB();
   const last7Days = getLastNDays(7);
   const overallStageInfo = getStageInfo(stats.overallStage);
-  const showSulking = stats.isMochiSulking || previewSulking;
+  const showMelted = stats.isMochiSulking || previewMelted;
 
   const handleSelectMoodDate = (dateKey: string) => {
     setSelectedMoodDate(dateKey);
@@ -151,10 +147,9 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
     e.target.value = '';
   };
 
-  // Build calendar cells for current month
   const year = calMonth.getFullYear();
   const month = calMonth.getMonth();
-  const firstWeekday = new Date(year, month, 1).getDay(); // 0=Sun
+  const firstWeekday = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const monthName = calMonth.toLocaleDateString('id-ID', {
     month: 'long',
@@ -170,27 +165,30 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
   ];
 
   return (
-    <div className="min-h-screen bg-dot-grid text-cocoa pb-16">
-      {/* Top App Bar */}
-      <header className="sticky top-0 z-40 bg-cream/95 backdrop-blur-md border-b-2 border-line px-4 py-3">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+    <div className="min-h-screen bg-notebook-grid text-ink pb-16">
+      {/* Top Game-HUD App Header */}
+      <header className="sticky top-0 z-40 bg-paper/95 backdrop-blur-md border-b-[2.5px] border-ink px-4 py-3">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={onBackToLanding}
-              className="hab-btn-cream px-3 py-1.5 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5"
+              className="pop-btn pop-btn-white px-3 py-1.5 text-xs sm:text-sm inline-flex items-center gap-1.5"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Beranda</span>
             </button>
             <div className="flex items-center gap-2">
-              <MochiMoodFace mood="senang" size={34} />
-              <div className="leading-tight">
-                <div className="font-display font-bold text-base sm:text-lg text-cocoa">
-                  Habbies Web App
+              <KikoMoodSticker mood="luar-biasa" size={36} />
+              <div className="leading-none">
+                <div className="font-display font-extrabold text-base sm:text-lg text-ink flex items-center gap-1.5">
+                  <span>Habbies Web App</span>
+                  <span className="font-mono text-[10px] bg-matcha text-white border border-ink px-1.5 py-0.5 rounded">
+                    LIVE
+                  </span>
                 </div>
-                <div className="text-[11px] font-bold text-mint-dark">
-                  Auto-save lokal aktif
+                <div className="font-mono text-[10px] font-bold text-slateink mt-0.5">
+                  AUTO-SAVE LOCALSTORAGE AKTIF
                 </div>
               </div>
             </div>
@@ -198,17 +196,17 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
 
           <div className="flex items-center gap-2">
             {daysLeft2027 > 0 && (
-              <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-extrabold bg-gold-soft border border-gold/60 text-cocoa px-3 py-1.5 rounded-full">
-                ⏳ {daysLeft2027} hari ke 2027
+              <span className="hidden md:inline-flex items-center gap-1.5 font-mono text-xs font-bold bg-butter border-2 border-ink text-ink px-3 py-1 rounded-lg">
+                ⏳ H-{daysLeft2027} KE 2027
               </span>
             )}
             <a
               href={SITE_CONFIG.links.lynkCheckout}
               target="_blank"
               rel="noopener noreferrer"
-              className="hab-btn-primary px-3.5 py-1.5 text-xs sm:text-sm font-bold inline-flex items-center gap-1"
+              className="pop-btn pop-btn-tangerine px-3.5 py-1.5 text-xs sm:text-sm inline-flex items-center gap-1"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <FileSpreadsheet className="w-4 h-4" />
               <span className="hidden sm:inline">Versi Google Sheets</span>
               <span className="sm:hidden">Sheets</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -216,8 +214,8 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
           </div>
         </div>
 
-        {/* Workspace Navigation Tabs */}
-        <div className="max-w-6xl mx-auto mt-3 flex items-center gap-1.5 overflow-x-auto pb-1">
+        {/* Workspace Tab Switcher */}
+        <div className="max-w-7xl mx-auto mt-3 flex items-center gap-2 overflow-x-auto pb-1">
           {navTabs.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -225,10 +223,10 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`shrink-0 px-4 py-2 rounded-full font-display font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 border-2 transition-all ${
+                className={`shrink-0 px-4 py-2 rounded-xl font-display font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 border-2 border-ink transition-all ${
                   active
-                    ? 'bg-berry text-white border-berry-dark shadow-[0_3px_0_#96304B]'
-                    : 'bg-white text-muted border-line hover:border-peach hover:text-cocoa'
+                    ? 'bg-butter text-ink shadow-[3px_3px_0_#16192C]'
+                    : 'bg-white text-slateink hover:bg-butter-soft hover:text-ink'
                 }`}
               >
                 {tab.icon}
@@ -239,16 +237,16 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 pt-6 sm:pt-8">
+      <main className="max-w-7xl mx-auto px-4 pt-6 sm:pt-8">
         {/* ===================================================================
          * TAB 1: DASHBOARD
          * =================================================================== */}
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
-            {/* Greeting Row */}
-            <div className="hab-card p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            {/* Greeting Card */}
+            <div className="sticker-card p-5 sm:p-6 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <div className="text-xs font-extrabold uppercase tracking-wider text-berry">
+                <div className="font-mono text-xs font-bold uppercase text-cobalt">
                   {new Date().toLocaleDateString('id-ID', {
                     weekday: 'long',
                     day: 'numeric',
@@ -257,8 +255,8 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                   })}
                 </div>
                 <div className="mt-1 flex items-center gap-2 flex-wrap">
-                  <h1 className="font-display font-bold text-2xl sm:text-3xl text-cocoa">
-                    Hai,{' '}
+                  <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-ink">
+                    Hai,
                   </h1>
                   {editingName ? (
                     <input
@@ -268,22 +266,22 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                       onBlur={() => setEditingName(false)}
                       onKeyDown={(e) => e.key === 'Enter' && setEditingName(false)}
                       autoFocus
-                      className="font-display font-bold text-2xl sm:text-3xl text-berry bg-soft border-2 border-berry rounded-xl px-2.5 py-0.5 focus:outline-none w-56"
+                      className="font-display font-extrabold text-2xl sm:text-3xl text-cobalt bg-butter-soft border-2 border-ink rounded-xl px-2.5 py-0.5 focus:outline-none w-56"
                     />
                   ) : (
                     <button
                       type="button"
                       onClick={() => setEditingName(true)}
                       title="Klik untuk ganti namamu"
-                      className="font-display font-bold text-2xl sm:text-3xl text-berry hover:underline decoration-wavy"
+                      className="font-display font-extrabold text-2xl sm:text-3xl bg-butter border-2 border-ink px-2.5 py-0.5 rounded-xl hover:-rotate-1 transition-transform"
                     >
                       {data.userName}!
                     </button>
                   )}
                 </div>
-                <p className="text-xs sm:text-sm font-bold text-muted mt-1">
-                  Klik namamu untuk mengubah sapaan. Hari ini{' '}
-                  <strong className="text-cocoa">
+                <p className="text-xs sm:text-sm font-bold text-slateink mt-1.5">
+                  Klik kotak namamu untuk mengedit sapaan. Hari ini{' '}
+                  <strong className="text-ink">
                     {stats.todayDoneCount}/{data.habits.length}
                   </strong>{' '}
                   aktivitas sudah tercentang.
@@ -292,131 +290,128 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
 
               <button
                 type="button"
-                onClick={() => setPreviewSulking((v) => !v)}
-                className={`px-3.5 py-2 rounded-full text-xs font-extrabold border-2 inline-flex items-center gap-1.5 self-start sm:self-center transition-colors ${
-                  previewSulking
-                    ? 'bg-sky-soft border-sky text-sky-dark'
-                    : 'bg-cream border-line text-muted hover:border-peach'
+                onClick={() => setPreviewMelted((v) => !v)}
+                className={`pop-btn px-4 py-2 text-xs inline-flex items-center gap-1.5 self-start sm:self-center ${
+                  previewMelted ? 'pop-btn-tangerine' : 'pop-btn-white'
                 }`}
               >
-                <CloudRain className="w-4 h-4" />
-                <span>{previewSulking ? 'Kembalikan Mochi Ceria' : 'Test Mode Ngambek'}</span>
+                <BatteryLow className="w-4 h-4" />
+                <span>{previewMelted ? 'Bangunkan Kiko Lagi' : 'Test Mode Meleleh 0%'}</span>
               </button>
             </div>
 
-            {/* KPIs */}
+            {/* 4 Colored Neo-Sticker KPIs */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="hab-card-sm p-4 flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-soft border-2 border-peach flex items-center justify-center text-berry">
+              <div className="sticker-card-sm p-4 bg-tangerine-soft flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-tangerine border-2 border-ink flex items-center justify-center text-white">
                   <Flame className="w-6 h-6" />
                 </div>
                 <div>
-                  <div className="font-display font-bold text-2xl text-cocoa">
+                  <div className="font-mono font-bold text-xl sm:text-2xl text-ink">
                     {stats.currentStreak} hari
                   </div>
-                  <div className="text-xs font-bold text-muted">Streak Aktif</div>
+                  <div className="text-xs font-bold text-slateink">Streak Aktif</div>
                 </div>
               </div>
 
-              <div className="hab-card-sm p-4 flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-gold-soft border-2 border-gold/60 flex items-center justify-center text-gold-dark">
+              <div className="sticker-card-sm p-4 bg-butter-soft flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-butter border-2 border-ink flex items-center justify-center text-ink">
                   <Trophy className="w-6 h-6" />
                 </div>
                 <div>
-                  <div className="font-display font-bold text-2xl text-cocoa">
+                  <div className="font-mono font-bold text-xl sm:text-2xl text-ink">
                     {stats.bestStreak} hari
                   </div>
-                  <div className="text-xs font-bold text-muted">Best Streak</div>
+                  <div className="text-xs font-bold text-slateink">Best Streak</div>
                 </div>
               </div>
 
-              <div className="hab-card-sm p-4 flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-mint-soft border-2 border-mint/60 flex items-center justify-center text-mint-dark">
+              <div className="sticker-card-sm p-4 bg-matcha-soft flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-matcha border-2 border-ink flex items-center justify-center text-white">
                   <Check className="w-6 h-6 stroke-[3]" />
                 </div>
                 <div>
-                  <div className="font-display font-bold text-2xl text-cocoa">
+                  <div className="font-mono font-bold text-xl sm:text-2xl text-ink">
                     {stats.totalCheckmarks}
                   </div>
-                  <div className="text-xs font-bold text-muted">Total Centang</div>
+                  <div className="text-xs font-bold text-slateink">Total Centang</div>
                 </div>
               </div>
 
-              <div className="hab-card-sm p-4 flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-sky-soft border-2 border-sky/60 flex items-center justify-center text-sky-dark">
+              <div className="sticker-card-sm p-4 bg-cobalt-soft flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-cobalt border-2 border-ink flex items-center justify-center text-white">
                   <Sparkles className="w-6 h-6" />
                 </div>
                 <div>
-                  <div className="font-display font-bold text-2xl text-cocoa">
+                  <div className="font-mono font-bold text-xl sm:text-2xl text-ink">
                     {stats.weeklyConsistencyPct}%
                   </div>
-                  <div className="text-xs font-bold text-muted">Konsistensi 7 Hari</div>
+                  <div className="text-xs font-bold text-slateink">Konsistensi 7 Hari</div>
                 </div>
               </div>
             </div>
 
             <div className="grid lg:grid-cols-12 gap-6">
-              {/* Main Mochi Companion Card */}
+              {/* Main Kiko Companion Card */}
               <div
-                className={`lg:col-span-5 hab-card p-6 flex flex-col items-center text-center justify-between ${
-                  showSulking ? 'bg-gradient-to-b from-white to-sky-soft' : ''
-                }`}
+                className="lg:col-span-5 sticker-card p-6 flex flex-col items-center text-center justify-between transition-colors"
+                style={{ backgroundColor: showMelted ? '#FFE4D9' : overallStageInfo.cardBg }}
               >
-                <span className="hab-chip">
-                  {showSulking
-                    ? '🌧️ Mochi sedang ngambek!'
-                    : `🐾 ${overallStageInfo.badge} · ${overallStageInfo.name}`}
+                <span className="font-mono text-xs font-bold bg-white border-2 border-ink px-3 py-1 rounded-lg shadow-[2px_2px_0_#16192C]">
+                  {showMelted
+                    ? '🪫 KIKO MELELEH · BATERAI 0%'
+                    : `${overallStageInfo.badge} · ${overallStageInfo.name.toUpperCase()}`}
                 </span>
 
                 <div className="my-4">
-                  <MochiCatRig
+                  <KikoCatRig
                     stage={stats.overallStage}
-                    variant={showSulking ? 'sulking' : 'evolution'}
-                    size={215}
+                    variant={showMelted ? 'melted' : 'evolution'}
+                    size={220}
                   />
                 </div>
 
-                <p className="text-sm font-bold text-muted max-w-xs">
-                  {showSulking
-                    ? 'Belum ada centang selama 3 hari! Centang 1 aktivitas hari ini supaya Mochi ceria lagi.'
+                <p className="text-sm font-bold text-ink/85 max-w-xs">
+                  {showMelted
+                    ? 'Belum ada aktivitas 3 hari berturut-turut! Centang 1 habit di samping biar Kiko penuh baterai lagi.'
                     : overallStageInfo.description}
                 </p>
 
-                <div className="w-full mt-5 bg-cream border-2 border-line rounded-2xl p-3.5">
-                  <div className="flex justify-between text-xs font-extrabold text-cocoa mb-1.5">
-                    <span>Progres menuju Royal Mochi</span>
-                    <span className="text-berry">
+                <div className="w-full mt-5 bg-white border-2 border-ink rounded-2xl p-3.5 shadow-[3px_3px_0_#16192C]">
+                  <div className="flex justify-between font-mono text-xs font-bold text-ink mb-1.5">
+                    <span>MENUJU KIKO LEGEND</span>
+                    <span className="text-cobalt">
                       {Math.round((stats.overallStage / 6) * 100)}%
                     </span>
                   </div>
-                  <div className="h-3 rounded-full bg-white border border-line overflow-hidden">
+                  <div className="h-3.5 rounded-full bg-paper border-2 border-ink overflow-hidden p-0.5">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-mint via-gold to-berry transition-all duration-500"
+                      className="h-full rounded-full bg-matcha transition-all duration-500"
                       style={{ width: `${(stats.overallStage / 6) * 100}%` }}
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Today's Quick Checklist + 7-Day Activity Bar */}
+              {/* Today's Checklist + 7-Day Activity Bar */}
               <div className="lg:col-span-7 space-y-6">
-                <div className="hab-card p-6">
+                <div className="sticker-card p-6 bg-white">
                   <div className="flex items-center justify-between mb-4">
-                    <h2 className="font-display font-bold text-xl text-cocoa">
+                    <h2 className="font-display font-extrabold text-xl text-ink">
                       Ceklis Aktivitas Hari Ini
                     </h2>
                     <button
                       type="button"
                       onClick={() => setActiveTab('habits')}
-                      className="text-xs font-extrabold text-berry hover:underline"
+                      className="font-mono text-xs font-bold text-cobalt hover:underline"
                     >
-                      Kelola Habit →
+                      KELOLA HABIT →
                     </button>
                   </div>
 
                   {data.habits.length === 0 ? (
-                    <div className="text-center py-8 text-sm font-bold text-muted">
-                      Belum ada habit. Klik tab Habit Tracker untuk menambah aktivitas pertamamu!
+                    <div className="text-center py-8 text-sm font-bold text-slateink">
+                      Belum ada habit. Buka tab Habit Tracker untuk menambah aktivitas pertamamu!
                     </div>
                   ) : (
                     <div className="space-y-2.5">
@@ -430,35 +425,35 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                             type="button"
                             onClick={() => {
                               toggleHabitDate(h.id, stats.todayKey);
-                              if (previewSulking) setPreviewSulking(false);
+                              if (previewMelted) setPreviewMelted(false);
                             }}
-                            className={`w-full text-left flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border-2 transition-all ${
+                            className={`w-full text-left flex items-center justify-between gap-3 px-4 py-3 rounded-xl border-2 border-ink transition-all ${
                               isDone
-                                ? 'bg-mint-soft/80 border-mint shadow-[0_3px_0_#6AB894]'
-                                : 'bg-cream/65 border-line hover:border-peach'
+                                ? 'bg-matcha-soft shadow-[2px_2px_0_#16192C]'
+                                : 'bg-paper hover:bg-butter-soft shadow-[3px_3px_0_#16192C]'
                             }`}
                           >
                             <div className="flex items-center gap-3 min-w-0">
                               <span
-                                className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 ${
+                                className={`w-6 h-6 rounded-lg border-2 border-ink flex items-center justify-center shrink-0 ${
                                   isDone
-                                    ? 'bg-mint border-mint-dark text-white'
-                                    : 'bg-white border-line text-transparent'
+                                    ? 'bg-matcha text-white'
+                                    : 'bg-white text-transparent'
                                 }`}
                               >
-                                <Check className="w-4 h-4 stroke-[3]" />
+                                <Check className="w-4 h-4 stroke-[3.5]" />
                               </span>
                               <span className="text-lg shrink-0">{h.icon}</span>
                               <span
                                 className={`font-bold text-sm sm:text-base truncate ${
-                                  isDone ? 'line-through text-muted' : 'text-cocoa'
+                                  isDone ? 'line-through text-slateink' : 'text-ink'
                                 }`}
                               >
                                 {h.name}
                               </span>
                             </div>
-                            <span className="text-[11px] font-extrabold text-berry bg-white border border-peach px-2.5 py-0.5 rounded-full shrink-0">
-                              Lv.{lvl}
+                            <span className="font-mono text-[11px] font-bold bg-butter border-2 border-ink px-2 py-0.5 rounded-lg shrink-0">
+                              LV.0{lvl}
                             </span>
                           </button>
                         );
@@ -467,33 +462,31 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                   )}
                 </div>
 
-                {/* 7-Day Consistency Chart */}
-                <div className="hab-card p-6">
+                {/* 7-Day Activity Bar Chart */}
+                <div className="sticker-card p-6 bg-white">
                   <div className="flex items-center justify-between mb-4">
-                    <h2 className="font-display font-bold text-lg text-cocoa">
+                    <h2 className="font-display font-extrabold text-lg text-ink">
                       Grafik Aktivitas 7 Hari Terakhir
                     </h2>
-                    <span className="text-xs font-extrabold text-mint-dark bg-mint-soft px-2.5 py-1 rounded-full">
-                      Rata-rata {stats.weeklyConsistencyPct}%
+                    <span className="font-mono text-xs font-bold bg-matcha-soft border-2 border-ink px-2.5 py-0.5 rounded-lg">
+                      AVG {stats.weeklyConsistencyPct}%
                     </span>
                   </div>
                   <div className="grid grid-cols-7 gap-2 items-end h-36 pt-3">
                     {stats.dailyRates.map((d) => (
                       <div key={d.key} className="flex flex-col items-center gap-1.5 h-full justify-end">
-                        <span className="text-[10px] font-extrabold text-muted">{d.pct}%</span>
-                        <div className="w-full flex-1 bg-cream rounded-xl border border-line flex items-end overflow-hidden p-0.5">
+                        <span className="font-mono text-[10px] font-bold text-slateink">{d.pct}%</span>
+                        <div className="w-full flex-1 bg-paper rounded-xl border-2 border-ink flex items-end overflow-hidden p-0.5">
                           <div
-                            className={`w-full rounded-lg transition-all duration-500 ${
-                              d.isToday
-                                ? 'bg-gradient-to-t from-berry to-gold'
-                                : 'bg-gradient-to-t from-mint to-mint/70'
+                            className={`w-full rounded-md transition-all duration-500 ${
+                              d.isToday ? 'bg-tangerine' : 'bg-matcha'
                             }`}
-                            style={{ height: `${Math.max(8, d.pct)}%` }}
+                            style={{ height: `${Math.max(10, d.pct)}%` }}
                           />
                         </div>
                         <span
-                          className={`text-[11px] font-extrabold ${
-                            d.isToday ? 'text-berry' : 'text-muted'
+                          className={`font-mono text-[11px] font-bold ${
+                            d.isToday ? 'text-tangerine-deep' : 'text-slateink'
                           }`}
                         >
                           {d.shortDay}
@@ -512,33 +505,32 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
          * =================================================================== */}
         {activeTab === 'habits' && (
           <div className="space-y-6">
-            {/* Add Habit Form */}
-            <form onSubmit={handleCreateHabit} className="hab-card p-5 sm:p-6">
-              <h2 className="font-display font-bold text-xl text-cocoa mb-4">
+            <form onSubmit={handleCreateHabit} className="sticker-card p-5 sm:p-6 bg-white">
+              <h2 className="font-display font-extrabold text-xl text-ink mb-4">
                 Tambah Aktivitas Baru
               </h2>
               <div className="grid sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-6">
-                  <label className="block text-xs font-extrabold text-muted mb-1">
-                    Nama Habit / Aktivitas
+                  <label className="block font-mono text-[11px] font-bold text-slateink mb-1">
+                    NAMA AKTIVITAS
                   </label>
                   <input
                     type="text"
                     required
                     value={newHabitName}
                     onChange={(e) => setNewHabitName(e.target.value)}
-                    placeholder="Contoh: Meditasi 10 menit, Belajar Inggris..."
-                    className="w-full rounded-2xl border-2 border-line bg-cream/60 px-4 py-2.5 text-sm font-bold text-cocoa focus:outline-none focus:border-berry"
+                    placeholder="Contoh: Meditasi 10 menit, Belajar desain..."
+                    className="w-full rounded-xl border-2 border-ink bg-paper px-4 py-2.5 text-sm font-bold text-ink focus:outline-none focus:bg-butter-soft"
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-xs font-extrabold text-muted mb-1">
-                    Kategori
+                  <label className="block font-mono text-[11px] font-bold text-slateink mb-1">
+                    KATEGORI
                   </label>
                   <select
                     value={newHabitCat}
                     onChange={(e) => setNewHabitCat(e.target.value as HabitCategory)}
-                    className="w-full rounded-2xl border-2 border-line bg-cream/60 px-3 py-2.5 text-sm font-bold text-cocoa focus:outline-none focus:border-berry"
+                    className="w-full rounded-xl border-2 border-ink bg-paper px-3 py-2.5 text-sm font-bold text-ink focus:outline-none"
                   >
                     {CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -550,7 +542,7 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                 <div className="sm:col-span-3 flex items-end">
                   <button
                     type="submit"
-                    className="hab-btn-primary w-full py-2.5 px-4 text-sm font-bold inline-flex items-center justify-center gap-1.5"
+                    className="pop-btn pop-btn-tangerine w-full py-2.5 px-4 text-sm inline-flex items-center justify-center gap-1.5"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Tambah Habit</span>
@@ -558,18 +550,17 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                 </div>
               </div>
 
-              {/* Emoji Icon Picker */}
               <div className="mt-3 flex items-center gap-1.5 flex-wrap">
-                <span className="text-xs font-extrabold text-muted mr-1">Ikon:</span>
+                <span className="font-mono text-[11px] font-bold text-slateink mr-1">IKON:</span>
                 {EMOJI_PRESETS.map((em) => (
                   <button
                     key={em}
                     type="button"
                     onClick={() => setNewHabitIcon(em)}
-                    className={`w-8 h-8 rounded-xl border-2 text-base flex items-center justify-center transition-all ${
+                    className={`w-8 h-8 rounded-lg border-2 text-base flex items-center justify-center transition-all ${
                       newHabitIcon === em
-                        ? 'bg-soft border-berry scale-110'
-                        : 'bg-white border-line hover:border-peach'
+                        ? 'bg-butter border-ink scale-110 shadow-[2px_2px_0_#16192C]'
+                        : 'bg-white border-ink/30 hover:border-ink'
                     }`}
                   >
                     {em}
@@ -578,67 +569,69 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
               </div>
             </form>
 
-            {/* 7-Day Interactive Habit Matrix */}
-            <div className="hab-card overflow-hidden">
-              <div className="p-5 border-b-2 border-line flex flex-wrap items-center justify-between gap-2 bg-soft/50">
+            <div className="sticker-card overflow-hidden bg-white">
+              <div className="p-5 border-b-[2.5px] border-ink flex flex-wrap items-center justify-between gap-2 bg-butter-soft">
                 <div>
-                  <h2 className="font-display font-bold text-xl text-cocoa">
-                    Matriks Habit 7 Hari + Mochi per Aktivitas
+                  <h2 className="font-display font-extrabold text-xl text-ink">
+                    Matriks Habit 7 Hari + Kiko per Baris
                   </h2>
-                  <p className="text-xs font-bold text-muted">
-                    Klik kotak tanggal untuk mencentang. Makin banyak centang, Mochi tiap baris makin naik level!
+                  <p className="text-xs font-bold text-slateink">
+                    Centang kotak tanggal untuk menaikkan level Kiko pada masing-masing habit!
                   </p>
                 </div>
-                <span className="text-xs font-extrabold bg-white border border-peach text-berry px-3 py-1 rounded-full">
-                  {data.habits.length} Aktivitas Aktif
+                <span className="font-mono text-xs font-bold bg-white border-2 border-ink px-3 py-1 rounded-lg">
+                  {data.habits.length} AKTIVITAS AKTIF
                 </span>
               </div>
 
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse min-w-[680px]">
                   <thead>
-                    <tr className="bg-cream text-xs font-extrabold text-cocoa border-b-2 border-line">
-                      <th className="py-3 px-4">Aktivitas</th>
-                      <th className="py-3 px-3 text-center">Evolusi Mochi</th>
+                    <tr className="bg-paper font-mono text-xs text-ink border-b-2 border-ink">
+                      <th className="py-3 px-4">AKTIVITAS</th>
+                      <th className="py-3 px-3 text-center">EVOLUSI KIKO</th>
                       {last7Days.map((d) => (
                         <th key={d.key} className="py-3 px-2 text-center">
-                          <div className={d.isToday ? 'text-berry' : 'text-muted'}>
+                          <div className={d.isToday ? 'text-tangerine-deep' : 'text-slateink'}>
                             {d.shortDay}
                           </div>
-                          <div className={`text-[11px] ${d.isToday ? 'text-berry font-black' : ''}`}>
+                          <div className={d.isToday ? 'text-tangerine-deep font-black' : ''}>
                             {d.dayNum}
                           </div>
                         </th>
                       ))}
-                      <th className="py-3 px-3 text-center">Aksi</th>
+                      <th className="py-3 px-3 text-center">HAPUS</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-line">
+                  <tbody className="divide-y-2 divide-ink/10">
                     {data.habits.map((h) => {
                       const checks = Object.values(h.logs).filter(Boolean).length;
                       const stage = getStageFromChecks(checks);
                       const info = getStageInfo(stage);
                       return (
-                        <tr key={h.id} className="hover:bg-cream/50 transition-colors">
+                        <tr key={h.id} className="hover:bg-paper/70">
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-2.5">
                               <span className="text-xl">{h.icon}</span>
                               <div>
-                                <div className="font-bold text-sm text-cocoa">{h.name}</div>
-                                <span className="text-[10px] font-extrabold uppercase tracking-wide text-muted bg-soft px-2 py-0.5 rounded-full">
+                                <div className="font-bold text-sm text-ink">{h.name}</div>
+                                <span className="font-mono text-[10px] font-bold bg-cobalt-soft border border-ink px-2 py-0.5 rounded">
                                   {h.category} · {checks}x
                                 </span>
                               </div>
                             </div>
                           </td>
                           <td className="py-2 px-3 text-center">
-                            <div className="inline-flex items-center gap-1.5 bg-soft border border-peach rounded-full px-2.5 py-1">
-                              <MochiCatRig stage={stage} size={34} />
+                            <div
+                              className="inline-flex items-center gap-1.5 border-2 border-ink rounded-xl px-2.5 py-1"
+                              style={{ backgroundColor: info.cardBg }}
+                            >
+                              <KikoCatRig stage={stage} size={34} />
                               <div className="text-left leading-tight">
-                                <div className="text-[11px] font-extrabold text-berry">
+                                <div className="font-mono text-[10px] font-bold text-ink">
                                   {info.badge}
                                 </div>
-                                <div className="text-[10px] font-bold text-muted">
+                                <div className="text-[10px] font-bold text-slateink">
                                   {info.name}
                                 </div>
                               </div>
@@ -652,13 +645,13 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                                   type="button"
                                   aria-label={`Centang ${h.name} tanggal ${d.key}`}
                                   onClick={() => toggleHabitDate(h.id, d.key)}
-                                  className={`w-8 h-8 rounded-xl border-2 inline-flex items-center justify-center transition-all ${
+                                  className={`w-8 h-8 rounded-lg border-2 border-ink inline-flex items-center justify-center transition-all ${
                                     checked
-                                      ? 'bg-mint border-mint-dark text-white scale-105 shadow-[0_3px_0_#428B69]'
-                                      : 'bg-white border-line text-transparent hover:border-peach'
+                                      ? 'bg-matcha text-white shadow-[2px_2px_0_#16192C]'
+                                      : 'bg-white text-transparent hover:bg-butter-soft'
                                   }`}
                                 >
-                                  <Check className="w-4 h-4 stroke-[3]" />
+                                  <Check className="w-4 h-4 stroke-[3.5]" />
                                 </button>
                               </td>
                             );
@@ -668,7 +661,7 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                               type="button"
                               onClick={() => deleteHabit(h.id)}
                               aria-label={`Hapus ${h.name}`}
-                              className="p-2 rounded-xl text-muted hover:text-berry hover:bg-soft transition-colors"
+                              className="p-2 rounded-lg text-slateink hover:text-tangerine-deep hover:bg-tangerine-soft transition-colors"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -688,25 +681,27 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
          * =================================================================== */}
         {activeTab === 'mood' && (
           <div className="grid lg:grid-cols-12 gap-6 items-start">
-            {/* Mood Picker Form */}
             <form
               onSubmit={handleSaveMood}
-              className="lg:col-span-5 hab-card p-6 transition-colors"
+              className="lg:col-span-5 sticker-card p-6 transition-colors"
               style={{ backgroundColor: getMoodInfo(draftMood).softBg }}
             >
-              <span className="inline-flex items-center gap-1.5 bg-white border-2 border-line rounded-full px-3 py-1 text-xs font-extrabold text-cocoa mb-3">
-                📅 Tanggal: {selectedMoodDate}
+              <span className="inline-flex font-mono text-xs font-bold bg-white border-2 border-ink px-3 py-1 rounded-lg mb-3">
+                📅 TANGGAL: {selectedMoodDate}
               </span>
-              <h2 className="font-display font-bold text-2xl text-cocoa">
-                Catat Mood &amp; Refleksi
+              <h2 className="font-display font-extrabold text-2xl text-ink">
+                Stiker Mood &amp; Catatan
               </h2>
 
               <div className="my-5 flex flex-col items-center">
-                <div className="w-28 h-28 rounded-full bg-white border-4 border-white shadow-[0_6px_0_rgba(74,53,47,0.08)] flex items-center justify-center">
-                  <MochiMoodFace mood={draftMood} size={96} />
+                <div className="p-2 rounded-3xl bg-white border-2 border-ink shadow-[4px_4px_0_#16192C]">
+                  <KikoMoodSticker mood={draftMood} size={96} />
                 </div>
-                <div className="mt-3 font-display font-bold text-xl text-cocoa">
+                <div className="mt-3 font-display font-extrabold text-xl text-ink">
                   {getMoodInfo(draftMood).label}
+                </div>
+                <div className="text-xs font-bold text-slateink">
+                  {getMoodInfo(draftMood).tagline}
                 </div>
               </div>
 
@@ -716,43 +711,40 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                     key={m.id}
                     type="button"
                     onClick={() => setDraftMood(m.id)}
-                    className={`flex flex-col items-center p-1.5 rounded-2xl border-2 transition-all ${
+                    className={`flex flex-col items-center p-1.5 rounded-xl border-2 transition-all ${
                       draftMood === m.id
-                        ? 'bg-white border-cocoa -translate-y-1 shadow-[0_3px_0_#4A352F]'
-                        : 'bg-white/70 border-white hover:bg-white'
+                        ? 'bg-white border-ink -translate-y-1 shadow-[3px_3px_0_#16192C]'
+                        : 'bg-white/75 border-transparent hover:border-ink/40'
                     }`}
                   >
-                    <MochiMoodFace mood={m.id} size={34} />
-                    <span className="mt-1 text-[10px] font-extrabold text-cocoa text-center leading-tight">
-                      {m.label}
-                    </span>
+                    <KikoMoodSticker mood={m.id} size={34} />
+                    <span className="mt-1 text-[10px] font-extrabold text-ink">{m.label}</span>
                   </button>
                 ))}
               </div>
 
-              <label className="block text-xs font-extrabold text-cocoa mb-1">
-                Catatan Singkat Hari Ini (Opsional)
+              <label className="block font-mono text-[11px] font-bold text-ink mb-1">
+                CATATAN SINGKAT (OPSIONAL)
               </label>
               <textarea
                 rows={3}
                 value={draftNote}
                 onChange={(e) => setDraftNote(e.target.value)}
-                placeholder="Apa momen kecil yang kamu syukuri hari ini?"
-                className="w-full rounded-2xl border-2 border-line bg-white px-3.5 py-2.5 text-sm font-bold text-cocoa focus:outline-none focus:border-berry"
+                placeholder="Apa hal kecil yang bikin kamu semangat hari ini?"
+                className="w-full rounded-xl border-2 border-ink bg-white px-3.5 py-2.5 text-sm font-bold text-ink focus:outline-none"
               />
 
               <button
                 type="submit"
-                className="hab-btn-primary w-full mt-4 py-3 text-sm font-bold"
+                className="pop-btn pop-btn-cobalt w-full mt-4 py-3 text-sm"
               >
                 {moodSavedToast ? '✓ Mood Tersimpan!' : 'Simpan Mood Hari Ini'}
               </button>
             </form>
 
-            {/* Monthly Calendar Grid */}
-            <div className="lg:col-span-7 hab-card p-6">
+            <div className="lg:col-span-7 sticker-card p-6 bg-white">
               <div className="flex items-center justify-between mb-5">
-                <h2 className="font-display font-bold text-xl sm:text-2xl text-cocoa capitalize">
+                <h2 className="font-display font-extrabold text-xl sm:text-2xl text-ink capitalize">
                   {monthName}
                 </h2>
                 <div className="flex items-center gap-2">
@@ -760,7 +752,7 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                     type="button"
                     aria-label="Bulan sebelumnya"
                     onClick={() => setCalMonth(new Date(year, month - 1, 1))}
-                    className="w-9 h-9 rounded-full bg-cream border-2 border-line flex items-center justify-center hover:border-berry"
+                    className="w-9 h-9 rounded-xl bg-paper border-2 border-ink flex items-center justify-center hover:bg-butter"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -768,14 +760,14 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                     type="button"
                     aria-label="Bulan berikutnya"
                     onClick={() => setCalMonth(new Date(year, month + 1, 1))}
-                    className="w-9 h-9 rounded-full bg-cream border-2 border-line flex items-center justify-center hover:border-berry"
+                    className="w-9 h-9 rounded-xl bg-paper border-2 border-ink flex items-center justify-center hover:bg-butter"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-7 gap-2 text-center text-xs font-extrabold text-muted mb-2">
+              <div className="grid grid-cols-7 gap-2 text-center font-mono text-xs font-bold text-slateink mb-2">
                 {['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map((d) => (
                   <div key={d}>{d}</div>
                 ))}
@@ -797,25 +789,19 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                       key={key}
                       type="button"
                       onClick={() => handleSelectMoodDate(key)}
-                      className={`min-h-[68px] rounded-2xl border-2 p-1.5 flex flex-col items-center justify-between transition-all ${
+                      className={`min-h-[68px] rounded-xl border-2 p-1.5 flex flex-col items-center justify-between transition-all ${
                         isSelected
-                          ? 'border-berry bg-soft shadow-[0_3px_0_#C84B6B]'
+                          ? 'border-ink bg-butter shadow-[3px_3px_0_#16192C]'
                           : isToday
-                          ? 'border-gold bg-gold-soft/50'
-                          : 'border-line bg-cream/40 hover:border-peach'
+                          ? 'border-ink bg-cobalt-soft'
+                          : 'border-ink/25 bg-paper hover:border-ink'
                       }`}
                     >
-                      <span
-                        className={`text-[11px] font-extrabold ${
-                          isSelected ? 'text-berry' : 'text-cocoa'
-                        }`}
-                      >
-                        {dayNum}
-                      </span>
+                      <span className="font-mono text-[11px] font-bold text-ink">{dayNum}</span>
                       {entry ? (
-                        <MochiMoodFace mood={entry.mood} size={32} />
+                        <KikoMoodSticker mood={entry.mood} size={32} />
                       ) : (
-                        <span className="text-[10px] font-bold text-line">•</span>
+                        <span className="text-[10px] font-bold text-slateink/40">•</span>
                       )}
                     </button>
                   );
@@ -830,14 +816,14 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
          * =================================================================== */}
         {activeTab === 'resolutions' && (
           <div className="space-y-6">
-            <form onSubmit={handleCreateResolution} className="hab-card p-6">
-              <h2 className="font-display font-bold text-xl text-cocoa mb-4">
+            <form onSubmit={handleCreateResolution} className="sticker-card p-6 bg-white">
+              <h2 className="font-display font-extrabold text-xl text-ink mb-4">
                 Tambah Resolusi 2027
               </h2>
               <div className="grid sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-5">
-                  <label className="block text-xs font-extrabold text-muted mb-1">
-                    Target / Resolusi
+                  <label className="block font-mono text-[11px] font-bold text-slateink mb-1">
+                    TARGET RESOLUSI
                   </label>
                   <input
                     type="text"
@@ -845,25 +831,25 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                     value={newResTitle}
                     onChange={(e) => setNewResTitle(e.target.value)}
                     placeholder="Contoh: Lulus sertifikasi, Lari 5K..."
-                    className="w-full rounded-2xl border-2 border-line bg-cream/60 px-4 py-2.5 text-sm font-bold text-cocoa focus:outline-none focus:border-berry"
+                    className="w-full rounded-xl border-2 border-ink bg-paper px-4 py-2.5 text-sm font-bold text-ink focus:outline-none focus:bg-butter-soft"
                   />
                 </div>
                 <div className="sm:col-span-5">
-                  <label className="block text-xs font-extrabold text-muted mb-1">
-                    Kenapa ini penting?
+                  <label className="block font-mono text-[11px] font-bold text-slateink mb-1">
+                    KENAPA INI PENTING?
                   </label>
                   <input
                     type="text"
                     value={newResWhy}
                     onChange={(e) => setNewResWhy(e.target.value)}
-                    placeholder="Alasan personal yang bikin kamu semangat..."
-                    className="w-full rounded-2xl border-2 border-line bg-cream/60 px-4 py-2.5 text-sm font-bold text-cocoa focus:outline-none focus:border-berry"
+                    placeholder="Alasan personal yang bikin kamu konsisten..."
+                    className="w-full rounded-xl border-2 border-ink bg-paper px-4 py-2.5 text-sm font-bold text-ink focus:outline-none focus:bg-butter-soft"
                   />
                 </div>
                 <div className="sm:col-span-2 flex items-end">
                   <button
                     type="submit"
-                    className="hab-btn-primary w-full py-2.5 px-4 text-sm font-bold inline-flex items-center justify-center gap-1"
+                    className="pop-btn pop-btn-tangerine w-full py-2.5 px-4 text-sm inline-flex items-center justify-center gap-1"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Tambah</span>
@@ -878,40 +864,40 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                 const pct = Math.round((doneMonths / 12) * 100);
                 const stage = Math.min(6, Math.max(1, Math.ceil(doneMonths / 2) + (doneMonths > 0 ? 1 : 0))) as CatStage;
                 return (
-                  <div key={res.id} className="hab-card p-5 sm:p-6">
+                  <div key={res.id} className="sticker-card p-5 sm:p-6 bg-white">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="flex items-center gap-4">
-                        <div className="w-16 h-16 rounded-2xl bg-soft border-2 border-peach flex items-center justify-center shrink-0">
-                          <MochiCatRig stage={stage} size={62} />
+                        <div className="w-16 h-16 rounded-2xl bg-butter-soft border-2 border-ink flex items-center justify-center shrink-0">
+                          <KikoCatRig stage={stage} size={62} />
                         </div>
                         <div>
-                          <h3 className="font-display font-bold text-xl text-cocoa">
+                          <h3 className="font-display font-extrabold text-xl text-ink">
                             {res.title}
                           </h3>
-                          <p className="text-xs sm:text-sm font-semibold text-muted mt-0.5">
+                          <p className="text-xs sm:text-sm font-semibold text-slateink mt-0.5">
                             💡 {res.why}
                           </p>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-3 self-end sm:self-center">
-                        <span className="font-display font-bold text-lg text-berry bg-soft border border-peach px-3 py-1 rounded-full">
+                        <span className="font-mono font-bold text-sm bg-butter border-2 border-ink px-3 py-1 rounded-xl">
                           {pct}% ({doneMonths}/12)
                         </span>
                         <button
                           type="button"
                           onClick={() => deleteResolution(res.id)}
                           aria-label={`Hapus resolusi ${res.title}`}
-                          className="p-2 rounded-xl text-muted hover:text-berry hover:bg-soft"
+                          className="p-2 rounded-lg text-slateink hover:text-tangerine-deep hover:bg-tangerine-soft"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
 
-                    <div className="mt-4 h-3 rounded-full bg-cream border border-line overflow-hidden">
+                    <div className="mt-4 h-3.5 rounded-full bg-paper border-2 border-ink overflow-hidden p-0.5">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-mint via-gold to-berry transition-all duration-300"
+                        className="h-full rounded-full bg-cobalt transition-all duration-300"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -924,10 +910,10 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                             key={mLabel}
                             type="button"
                             onClick={() => toggleResolutionMonth(res.id, mIdx)}
-                            className={`py-2 rounded-xl border-2 text-xs font-extrabold transition-all ${
+                            className={`py-2 rounded-xl border-2 border-ink font-mono text-xs font-bold transition-all ${
                               checked
-                                ? 'bg-mint border-mint-dark text-white shadow-[0_3px_0_#428B69]'
-                                : 'bg-cream/70 border-line text-muted hover:border-peach'
+                                ? 'bg-matcha text-white shadow-[2px_2px_0_#16192C]'
+                                : 'bg-paper text-slateink hover:bg-butter-soft'
                             }`}
                           >
                             {mLabel}
@@ -943,23 +929,21 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
         )}
 
         {/* ===================================================================
-         * TAB 5: GALERI MOCHI & BACKUP / GOOGLE SHEETS INTEROP
+         * TAB 5: GALERI KIKO & BACKUP
          * =================================================================== */}
         {activeTab === 'gallery' && (
           <div className="space-y-6">
-            <div className="hab-card p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-                <div>
-                  <h2 className="font-display font-bold text-2xl text-cocoa">
-                    Galeri Evolusi Mochi
-                  </h2>
-                  <p className="text-sm font-semibold text-muted">
-                    Level Mochi utamamu saat ini:{' '}
-                    <strong className="text-berry">
-                      {overallStageInfo.badge} — {overallStageInfo.name}
-                    </strong>
-                  </p>
-                </div>
+            <div className="sticker-card p-6 bg-white">
+              <div className="mb-5">
+                <h2 className="font-display font-extrabold text-2xl text-ink">
+                  Galeri Koleksi Form Kiko
+                </h2>
+                <p className="text-sm font-semibold text-slateink">
+                  Level Kiko utamamu saat ini:{' '}
+                  <strong className="text-cobalt">
+                    {overallStageInfo.badge} — {overallStageInfo.name}
+                  </strong>
+                </p>
               </div>
 
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -968,47 +952,42 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                   return (
                     <div
                       key={s.level}
-                      className={`rounded-2xl border-2 p-5 text-center transition-all ${
-                        unlocked
-                          ? 'bg-white border-peach shadow-[0_5px_0_#FFD1B8]'
-                          : 'bg-cream/60 border-line opacity-70'
+                      className={`rounded-2xl border-2 border-ink p-5 text-center transition-all ${
+                        unlocked ? 'shadow-[4px_4px_0_#16192C]' : 'opacity-65 bg-paper'
                       }`}
+                      style={{ backgroundColor: unlocked ? s.cardBg : undefined }}
                     >
                       <div className="flex justify-center">
-                        <MochiCatRig stage={s.level} size={135} />
+                        <KikoCatRig stage={s.level} size={135} />
                       </div>
                       <span
-                        className={`inline-block mt-2 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${
-                          unlocked
-                            ? 'bg-mint-soft text-mint-dark'
-                            : 'bg-line/70 text-muted'
+                        className={`inline-block mt-2 font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-lg border-2 border-ink ${
+                          unlocked ? 'bg-matcha text-white' : 'bg-white text-slateink'
                         }`}
                       >
-                        {unlocked ? '✓ Terbuka' : `Terkunci · ${s.minChecks * 2} total centang`}
+                        {unlocked ? '✓ TERBUKA' : `TERKUNCI · ${s.minChecks * 2} CENTANG`}
                       </span>
-                      <h3 className="mt-2 font-display font-bold text-lg text-cocoa">
+                      <h3 className="mt-2 font-display font-extrabold text-lg text-ink">
                         {s.badge}: {s.name}
                       </h3>
-                      <p className="mt-1 text-xs font-semibold text-muted">{s.description}</p>
+                      <p className="mt-1 text-xs font-semibold text-ink/80">{s.description}</p>
                     </div>
                   );
                 })}
               </div>
             </div>
 
-            {/* Backup + Google Sheets Bridge */}
             <div className="grid md:grid-cols-2 gap-6">
-              <div className="hab-card p-6">
-                <h3 className="font-display font-bold text-xl text-cocoa">
-                  Backup &amp; Export Data
+              <div className="sticker-card p-6 bg-white">
+                <h3 className="font-display font-extrabold text-xl text-ink">
+                  Backup &amp; Export ke Google Sheets
                 </h3>
-                <p className="mt-1 text-sm font-semibold text-muted">
-                  Simpan cadangan JSON agar aman saat ganti browser, atau export CSV untuk langsung
-                  dibuka di Google Sheets.
+                <p className="mt-1 text-sm font-semibold text-slateink">
+                  Simpan cadangan JSON atau export CSV untuk langsung dibuka di Google Sheets.
                 </p>
 
                 {backupNotice && (
-                  <div className="mt-3 p-3 rounded-xl bg-mint-soft border border-mint text-xs font-extrabold text-mint-dark">
+                  <div className="mt-3 p-3 rounded-xl bg-matcha-soft border-2 border-ink text-xs font-extrabold text-ink">
                     {backupNotice}
                   </div>
                 )}
@@ -1017,7 +996,7 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                   <button
                     type="button"
                     onClick={exportHabitsCsv}
-                    className="hab-btn-mint px-4 py-2.5 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5"
+                    className="pop-btn pop-btn-matcha px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5"
                   >
                     <FileSpreadsheet className="w-4 h-4" />
                     <span>Export CSV (Sheets)</span>
@@ -1026,7 +1005,7 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                   <button
                     type="button"
                     onClick={exportJson}
-                    className="hab-btn-cream px-4 py-2.5 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5"
+                    className="pop-btn pop-btn-white px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5"
                   >
                     <Download className="w-4 h-4" />
                     <span>Backup JSON</span>
@@ -1035,7 +1014,7 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="hab-btn-cream px-4 py-2.5 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5"
+                    className="pop-btn pop-btn-white px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5"
                   >
                     <Upload className="w-4 h-4" />
                     <span>Restore JSON</span>
@@ -1051,7 +1030,7 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                   <button
                     type="button"
                     onClick={resetDemoData}
-                    className="px-4 py-2.5 rounded-full border-2 border-line text-xs font-extrabold text-muted hover:text-berry hover:border-berry inline-flex items-center gap-1.5"
+                    className="px-4 py-2.5 rounded-xl border-2 border-ink/30 text-xs font-bold text-slateink hover:text-tangerine-deep hover:border-ink inline-flex items-center gap-1.5"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Reset Data Awal</span>
@@ -1059,15 +1038,17 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                 </div>
               </div>
 
-              <div className="hab-card-soft p-6 flex flex-col justify-between">
+              <div className="sticker-card p-6 bg-butter flex flex-col justify-between">
                 <div>
-                  <span className="hab-chip mb-3">📊 Template Google Sheets 2027</span>
-                  <h3 className="font-display font-bold text-xl text-cocoa">
-                    Ingin juga versi Google Sheets lengkap di Google Drive?
+                  <span className="inline-flex font-mono text-xs font-bold bg-white border-2 border-ink px-2.5 py-0.5 rounded-lg mb-3">
+                    📊 GOOGLE SHEETS 2027 PASS
+                  </span>
+                  <h3 className="font-display font-extrabold text-xl text-ink">
+                    Mau juga versi Google Sheets lengkap di Drive pribadimu?
                   </h3>
-                  <p className="mt-1.5 text-sm font-semibold text-muted">
-                    Sinkron otomatis di laptop, iPad, dan HP lewat Google Drive pribadimu—lengkap
-                    dengan 12 bulan 2027 &amp; custom menu Mochi. Sekali bayar {SITE_CONFIG.pricing.currentPrice}.
+                  <p className="mt-1.5 text-sm font-semibold text-ink/80">
+                    Lengkap 12 bulan 2027, rumus otomatis, dan custom menu Apps Script. Sekali bayar{' '}
+                    {SITE_CONFIG.pricing.currentPrice}.
                   </p>
                 </div>
 
@@ -1075,9 +1056,9 @@ export const HabbiesWebApp: React.FC<HabbiesWebAppProps> = ({ onBackToLanding })
                   href={SITE_CONFIG.links.lynkCheckout}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hab-btn-primary mt-5 py-3 px-5 text-sm font-bold inline-flex items-center justify-center gap-2"
+                  className="pop-btn pop-btn-tangerine mt-5 py-3 px-5 text-sm inline-flex items-center justify-center gap-2"
                 >
-                  <span>Ambil di Lynk.id · {SITE_CONFIG.pricing.currentPrice}</span>
+                  <span>Ambil via Lynk.id · {SITE_CONFIG.pricing.currentPrice}</span>
                   <ArrowUpRight className="w-4 h-4" />
                 </a>
               </div>

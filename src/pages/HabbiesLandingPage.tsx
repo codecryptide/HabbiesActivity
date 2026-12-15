@@ -1,12 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Navbar } from '../components/landing/Navbar';
-import { HeroSection } from '../components/landing/HeroSection';
-import { MarqueeRibbon } from '../components/landing/MarqueeRibbon';
-import { EvolutionShowcase } from '../components/landing/EvolutionShowcase';
-import { InteractiveMiniDemo } from '../components/landing/InteractiveMiniDemo';
-import { FeaturesAndPreview } from '../components/landing/FeaturesAndPreview';
-import { PricingAndFaq } from '../components/landing/PricingAndFaq';
-import { FooterAndStickyCta } from '../components/landing/FooterAndStickyCta';
+import React from 'react';
+import { TopDockBar } from '../components/landing/TopDockBar';
+import { PlayfulBentoHero } from '../components/landing/PlayfulBentoHero';
+import { CharacterArcadeSection } from '../components/landing/CharacterArcadeSection';
+import { DualWorkspaceShowcase } from '../components/landing/DualWorkspaceShowcase';
+import { BentoFeatureWall } from '../components/landing/BentoFeatureWall';
+import { TicketPricingAndFaq } from '../components/landing/TicketPricingAndFaq';
+import { GraphicInkFooter } from '../components/landing/GraphicInkFooter';
 
 interface HabbiesLandingPageProps {
   onOpenWebApp: () => void;
@@ -15,51 +14,17 @@ interface HabbiesLandingPageProps {
 export const HabbiesLandingPage: React.FC<HabbiesLandingPageProps> = ({
   onOpenWebApp,
 }) => {
-  const heroRef = useRef<HTMLElement>(null);
-  const growthRef = useRef<HTMLElement>(null);
-  const pricingRef = useRef<HTMLElement>(null);
-  const footerRef = useRef<HTMLElement>(null);
-
-  const [showStickyCta, setShowStickyCta] = useState(false);
-
-  useEffect(() => {
-    const checkVisibility = () => {
-      const targets = [heroRef.current, growthRef.current, pricingRef.current, footerRef.current].filter(
-        (el): el is HTMLElement => Boolean(el)
-      );
-      const vh = window.innerHeight;
-      const anyExcludedVisible = targets.some((el) => {
-        const rect = el.getBoundingClientRect();
-        return rect.top < vh && rect.bottom > 0;
-      });
-      setShowStickyCta(!anyExcludedVisible && window.scrollY > 360);
-    };
-
-    checkVisibility();
-    window.addEventListener('scroll', checkVisibility, { passive: true });
-    window.addEventListener('resize', checkVisibility, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', checkVisibility);
-      window.removeEventListener('resize', checkVisibility);
-    };
-  }, []);
-
   return (
-    <div className="min-h-screen bg-cream text-cocoa">
-      <Navbar onOpenWebApp={onOpenWebApp} />
+    <div className="min-h-screen bg-paper text-ink">
+      <TopDockBar onOpenWebApp={onOpenWebApp} />
       <main>
-        <HeroSection onOpenWebApp={onOpenWebApp} heroRef={heroRef} />
-        <MarqueeRibbon />
-        <EvolutionShowcase sectionRef={growthRef} />
-        <InteractiveMiniDemo onOpenWebApp={onOpenWebApp} />
-        <FeaturesAndPreview onOpenWebApp={onOpenWebApp} />
-        <PricingAndFaq onOpenWebApp={onOpenWebApp} pricingRef={pricingRef} />
+        <PlayfulBentoHero onOpenWebApp={onOpenWebApp} />
+        <CharacterArcadeSection />
+        <DualWorkspaceShowcase onOpenWebApp={onOpenWebApp} />
+        <BentoFeatureWall onOpenWebApp={onOpenWebApp} />
+        <TicketPricingAndFaq onOpenWebApp={onOpenWebApp} />
       </main>
-      <FooterAndStickyCta
-        onOpenWebApp={onOpenWebApp}
-        footerRef={footerRef}
-        showStickyCta={showStickyCta}
-      />
+      <GraphicInkFooter onOpenWebApp={onOpenWebApp} />
     </div>
   );
 };

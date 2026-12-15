@@ -7,43 +7,37 @@ export default {
   theme: {
     extend: {
       colors: {
-        cream: '#FFF7EC',
-        card: '#FFFFFF',
-        soft: '#FFEDE4',
-        peach: '#FFD1B8',
-        blush: '#FAD4DF',
-        berry: {
-          DEFAULT: '#C84B6B',
-          dark: '#96304B',
-          light: '#E36A88',
+        paper: '#FAF9F5',
+        ink: '#16192C',
+        slateink: '#4F556E',
+        matcha: {
+          DEFAULT: '#10B981',
+          soft: '#D9F9EC',
+          deep: '#047857',
         },
-        gold: {
-          DEFAULT: '#E9AE42',
-          soft: '#FFF1CC',
-          dark: '#B87E1A',
+        butter: {
+          DEFAULT: '#FFD23F',
+          soft: '#FFF6D1',
         },
-        mint: {
-          DEFAULT: '#6AB894',
-          soft: '#E4F6EC',
-          dark: '#428B69',
+        tangerine: {
+          DEFAULT: '#FF6B35',
+          soft: '#FFE4D9',
+          deep: '#D94B1A',
         },
-        sky: {
-          DEFAULT: '#92B4E8',
-          soft: '#EAF2FF',
-          dark: '#5E84C2',
+        cobalt: {
+          DEFAULT: '#2563EB',
+          soft: '#DBEAFE',
+          deep: '#1D4ED8',
         },
-        cocoa: '#4A352F',
-        muted: '#7C6057',
-        line: '#F0DDD0',
+        lilac: {
+          DEFAULT: '#A78BFA',
+          soft: '#EFE9FF',
+        },
       },
       fontFamily: {
-        display: ['"Fredoka"', 'ui-rounded', 'system-ui', 'sans-serif'],
-        sans: ['"Nunito"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-      },
-      borderRadius: {
-        'hab-sm': '16px',
-        'hab': '24px',
-        'hab-lg': '32px',
+        display: ['"Bricolage Grotesque"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['"Space Mono"', 'ui-monospace', 'monospace'],
       },
     },
   },
