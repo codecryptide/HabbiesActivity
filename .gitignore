@@ -1,0 +1,31 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Environment files
+.env
+.env.*
+
+# Editor & OS files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Local workspace agent/reference folders (not part of app source)
+.agent/
+.agents/
+.claude/
+.taste-skill/
+Document/
+Sources/
+skills-lock.json
+public/images/
