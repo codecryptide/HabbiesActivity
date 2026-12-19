@@ -74,6 +74,9 @@ export const HabbiesWebApp: React.FC = () => {
     syncMessage,
     syncLogs,
     lastLocalSavedAt,
+    diskDbAvailable,
+    diskDbFilePath,
+    lastDiskSavedAt,
     isSheetsConnected,
     setUserName,
     addActivity,
@@ -270,9 +273,11 @@ export const HabbiesWebApp: React.FC = () => {
   const handleSaveDailyClick = async () => {
     const result = await saveDailyProgress(activeDateKey);
     if (result.syncedToSheets) {
-      setSaveToast(`✓ Progress ${activeDateKey} tersimpan real-time ke Google Sheets!`);
+      setSaveToast(`✓ Progress ${activeDateKey} tersimpan permanen di Disk & Google Sheets!`);
+    } else if (result.ok && result.savedToDisk) {
+      setSaveToast(`✓ Progress ${activeDateKey} tersimpan permanen di ${diskDbFilePath}.`);
     } else if (result.ok) {
-      setSaveToast(`✓ Progress ${activeDateKey} tersimpan di browser lokal (sambungkan Google Drive untuk cloud sync).`);
+      setSaveToast(`✓ Progress ${activeDateKey} tersimpan di browser lokal.`);
     } else {
       setSaveToast(`⚠️ Tersimpan lokal, gagal sync Sheets: ${result.error || 'cek koneksi'}`);
     }
@@ -344,11 +349,19 @@ export const HabbiesWebApp: React.FC = () => {
                   WORKSPACE
                 </span>
               </div>
-              <div className="font-mono text-[10px] font-bold text-slateink mt-1 flex items-center gap-1.5">
+              <div className="font-mono text-[10px] font-bold text-slateink mt-1 flex items-center gap-1.5 flex-wrap">
                 <Clock className="w-3 h-3 text-cobalt" />
                 <span>{liveClock}</span>
                 <span>·</span>
                 <span>{data.habits.length} aktivitas</span>
+                {diskDbAvailable && (
+                  <>
+                    <span>·</span>
+                    <span className="text-matcha-deep">
+                      💾 Disk DB{lastDiskSavedAt ? ` ${lastDiskSavedAt}` : ' aktif'}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -480,7 +493,11 @@ export const HabbiesWebApp: React.FC = () => {
                 </div>
                 <p className="text-xs sm:text-sm font-semibold text-slateink mt-1.5 capitalize">
                   {formatIndonesianDate(activeDateKey)} ·{' '}
-                  {lastLocalSavedAt ? (
+                  {lastDiskSavedAt ? (
+                    <span className="font-mono text-xs text-matcha-deep">
+                      Tersimpan di {diskDbFilePath} ({lastDiskSavedAt})
+                    </span>
+                  ) : lastLocalSavedAt ? (
                     <span className="font-mono text-xs text-ink">
                       Auto-saved lokal {lastLocalSavedAt}
                     </span>
@@ -1738,6 +1755,9 @@ export const HabbiesWebApp: React.FC = () => {
             syncStatus={syncStatus}
             syncMessage={syncMessage}
             syncLogs={syncLogs}
+            diskDbAvailable={diskDbAvailable}
+            diskDbFilePath={diskDbFilePath}
+            lastDiskSavedAt={lastDiskSavedAt}
             isSheetsConnected={isSheetsConnected}
             onTestConnect={testAndConnectSheets}
             onSyncAll={syncAllToSheets}

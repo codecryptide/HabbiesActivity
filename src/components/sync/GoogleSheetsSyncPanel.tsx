@@ -26,6 +26,9 @@ interface GoogleSheetsSyncPanelProps {
   syncStatus: SyncStatus;
   syncMessage: string;
   syncLogs: SyncLogEntry[];
+  diskDbAvailable: boolean;
+  diskDbFilePath: string;
+  lastDiskSavedAt: string | null;
   isSheetsConnected: boolean;
   onTestConnect: (url: string, token: string) => Promise<{ ok: boolean }>;
   onSyncAll: () => Promise<boolean>;
@@ -43,6 +46,9 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
   syncStatus,
   syncMessage,
   syncLogs,
+  diskDbAvailable,
+  diskDbFilePath,
+  lastDiskSavedAt,
   isSheetsConnected,
   onTestConnect,
   onSyncAll,
@@ -136,6 +142,12 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
               <span className="font-mono text-xs font-bold bg-white border-2 border-ink px-2.5 py-0.5 rounded-lg">
                 {isSheetsConnected ? '● REAL-TIME GOOGLE DRIVE SYNC' : '○ MODE LOKAL (BELUM TERHUBUNG)'}
               </span>
+              {diskDbAvailable && (
+                <span className="font-mono text-xs font-bold bg-cobalt-soft border-2 border-ink px-2.5 py-0.5 rounded-lg text-ink">
+                  💾 DISK DB AKTIF ({diskDbFilePath}
+                  {lastDiskSavedAt ? ` · ${lastDiskSavedAt}` : ''})
+                </span>
+              )}
               {syncConfig.lastSyncedWib && (
                 <span className="font-mono text-[11px] font-bold text-slateink">
                   Terakhir sync: {syncConfig.lastSyncedWib}
@@ -224,6 +236,23 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
               />
             </label>
 
+            <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-paper border-2 border-ink cursor-pointer">
+              <div>
+                <div className="font-bold text-sm text-ink">Auto-Load dari Google Sheets saat mulai</div>
+                <div className="text-xs font-semibold text-slateink">
+                  Jika dibuka di perangkat/browser baru yang masih kosong, otomatis menarik data terakhir dari Google Drive.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={syncConfig.autoPullOnStart}
+                onChange={(e) =>
+                  setSyncConfig((prev) => ({ ...prev, autoPullOnStart: e.target.checked }))
+                }
+                className="w-5 h-5 accent-[#2563EB] shrink-0"
+              />
+            </label>
+
             <div className="flex flex-wrap gap-2.5 pt-1">
               <button
                 type="submit"
@@ -300,6 +329,8 @@ export const GoogleSheetsSyncPanel: React.FC<GoogleSheetsSyncPanelProps> = ({
                           className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${
                             log.target === 'Google Sheets'
                               ? 'bg-matcha-soft text-ink'
+                              : log.target === 'Disk Lokal'
+                              ? 'bg-cobalt-soft text-ink'
                               : 'bg-butter-soft text-ink'
                           }`}
                         >

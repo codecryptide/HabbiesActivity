@@ -4,6 +4,7 @@ export interface GoogleSheetsConfig {
   webAppUrl: string;
   secretToken: string;
   autoSync: boolean;
+  autoPullOnStart: boolean;
   spreadsheetName?: string;
   spreadsheetUrl?: string;
   lastSyncedAt?: string;
@@ -32,6 +33,7 @@ export function loadGoogleSheetsConfig(): GoogleSheetsConfig {
         webAppUrl: '',
         secretToken: 'habbies-personal-2027',
         autoSync: true,
+        autoPullOnStart: true,
       };
     }
     const parsed = JSON.parse(raw) as Partial<GoogleSheetsConfig>;
@@ -39,6 +41,7 @@ export function loadGoogleSheetsConfig(): GoogleSheetsConfig {
       webAppUrl: parsed.webAppUrl || '',
       secretToken: parsed.secretToken ?? 'habbies-personal-2027',
       autoSync: parsed.autoSync ?? true,
+      autoPullOnStart: parsed.autoPullOnStart ?? true,
       spreadsheetName: parsed.spreadsheetName,
       spreadsheetUrl: parsed.spreadsheetUrl,
       lastSyncedAt: parsed.lastSyncedAt,
@@ -49,6 +52,7 @@ export function loadGoogleSheetsConfig(): GoogleSheetsConfig {
       webAppUrl: '',
       secretToken: 'habbies-personal-2027',
       autoSync: true,
+      autoPullOnStart: true,
     };
   }
 }

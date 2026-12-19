@@ -16,8 +16,9 @@
      - **Target Angka (`Counter`)** — angka & satuan bebas (misal `20 halaman`, `50 push-up`) dengan tombol `+/-` dan progres parsial real-time.
      - **Durasi (`Timer`)** — dilengkapi **live stopwatch Play/Pause** langsung di baris aktivitas + tombol cepat `+15m`.
    - **Tag / Kategori Bebas & Prioritas (`Tinggi`, `Sedang`, `Santai`)** + pencarian & filter status (`Semua`, `Belum`, `Selesai`).
-3. **Real-Time Progress & Sinkronisasi Google Drive / Google Sheets**
-   - Jam real-time, **Auto-Sync real-time (1.2 detik)**, tombol **Simpan & Sync ke Google Sheets**, **Riwayat Simpan Harian**, dan **Log Real-Time Sinkronisasi** lengkap dengan timestamp (`HH:MM:SS`) & latency (`ms`).
+3. **Sistem Save/Load Permanen 3 Lapisan + Real-Time Google Sheets Sync**
+   - **Auto-Save & Auto-Load ke File Disk Lokal (`data/habbies-db.json`):** Saat menjalankan `npm run dev` atau `npm run preview`, seluruh progres otomatis disimpan & dimuat langsung dari hard disk (kebal *clear browser cache* maupun ganti browser, dan di-ignore di `.gitignore` agar tetap privat).
+   - **Auto-Load (Auto-Pull) & Auto-Sync ke Google Sheets (Google Drive):** Jam real-time, **Auto-Sync real-time (1.2 detik)**, **Auto-Load otomatis saat mulai di perangkat baru**, tombol **Simpan & Sync ke Google Sheets**, **Riwayat Simpan Harian**, dan **Log Real-Time Sinkronisasi** lengkap dengan timestamp (`HH:MM:SS`) & latency (`ms`).
    - Script [`google-apps-script/Code.gs`](google-apps-script/Code.gs) otomatis membentuk 7 tab terformat rapi di Google Sheets Anda (`Dashboard`, `Daily_Log`, `Activity_Matrix`, `Mood_Journal`, `Resolusi_2027`, `Activities_Master`, `_AppState_JSON`).
 
 ---

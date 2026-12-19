@@ -29,3 +29,8 @@ Document/
 Sources/
 skills-lock.json
 public/images/
+
+# Personal local database file (kept private on local disk)
+data/habbies-db.json
+data/*.tmp
+

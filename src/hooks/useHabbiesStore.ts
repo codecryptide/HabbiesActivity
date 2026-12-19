@@ -10,6 +10,7 @@ import {
   pushToGoogleSheets,
   saveGoogleSheetsConfig,
 } from '../services/googleSheetsSync';
+import { loadFromLocalDiskDb, saveToLocalDiskDb } from '../services/localDiskStorage';
 
 export type ActivityType = 'check' | 'counter' | 'duration';
 export type ActivityPriority = 'Tinggi' | 'Sedang' | 'Santai';
@@ -53,7 +54,7 @@ export interface DailySaveRecord {
 export interface SyncLogEntry {
   id: string;
   time: string;
-  target: 'Google Sheets' | 'Lokal';
+  target: 'Google Sheets' | 'Disk Lokal' | 'Browser';
   action: string;
   detail: string;
   ok: boolean;
@@ -144,9 +145,18 @@ export function getActivityProgressRatio(item: ActivityItem, dateKey: string): n
   return Math.min(1, Math.max(0, val / target));
 }
 
+function isDataEmpty(d: HabbiesData): boolean {
+  return (
+    d.habits.length === 0 &&
+    Object.keys(d.moods).length === 0 &&
+    d.resolutions.length === 0 &&
+    Object.keys(d.dailyNotes).length === 0 &&
+    Object.keys(d.savedDays).length === 0
+  );
+}
+
 /**
  * Pure zero-state data: NO pre-populated dummy templates.
- * Everything starts cleanly from 0 and is created by the user.
  */
 function createCleanEmptyData(): HabbiesData {
   return {
@@ -241,8 +251,15 @@ export function useHabbiesStore() {
   const [syncLogs, setSyncLogs] = useState<SyncLogEntry[]>([]);
   const [lastLocalSavedAt, setLastLocalSavedAt] = useState<string | null>(null);
 
+  // Permanent Local Disk DB state (`data/habbies-db.json` via Vite middleware)
+  const [diskDbAvailable, setDiskDbAvailable] = useState<boolean>(false);
+  const [diskDbFilePath, setDiskDbFilePath] = useState<string>('data/habbies-db.json');
+  const [lastDiskSavedAt, setLastDiskSavedAt] = useState<string | null>(null);
+
+  const hydratedRef = useRef<boolean>(false);
+  const skipNextAutoSaveRef = useRef<boolean>(false);
+  const diskSaveTimerRef = useRef<number | null>(null);
   const autoSyncTimerRef = useRef<number | null>(null);
-  const isFirstRenderRef = useRef(true);
   const latestChangedDateRef = useRef<string>(getTodayKey());
 
   const isSheetsConnected = isValidAppsScriptUrl(syncConfig.webAppUrl);
@@ -258,11 +275,133 @@ export function useHabbiesStore() {
     ]);
   };
 
-  // Persist local data cleanly
+  // =========================================================================
+  // STARTUP AUTO-LOAD: 1) Local Disk DB (`data/habbies-db.json`), 2) Google Sheets Auto-Pull
+  // =========================================================================
+  useEffect(() => {
+    let cancelled = false;
+
+    const hydrateOnStartup = async () => {
+      let effectiveData = loadInitialData();
+      let effectiveSync = loadGoogleSheetsConfig();
+      let diskAvailable = false;
+
+      // 1. Check permanent local disk file (`data/habbies-db.json`)
+      const diskRes = await loadFromLocalDiskDb();
+      if (cancelled) return;
+
+      if (diskRes.available) {
+        diskAvailable = true;
+        setDiskDbAvailable(true);
+        if (diskRes.filePath) setDiskDbFilePath(diskRes.filePath);
+
+        if (diskRes.exists && diskRes.payload?.data) {
+          const diskData = normalizeLoadedData(diskRes.payload.data);
+          // Disk DB is the permanent source of truth across cache clears / browser switches
+          const diskHasContent = !isDataEmpty(diskData);
+          const localIsEmpty = isDataEmpty(effectiveData);
+
+          if (diskHasContent || localIsEmpty) {
+            effectiveData = diskData;
+            skipNextAutoSaveRef.current = true;
+            setData(diskData);
+            setLastDiskSavedAt(
+              diskRes.payload.savedAt
+                ? formatTimeHMS(new Date(diskRes.payload.savedAt))
+                : formatTimeHMS()
+            );
+            if (diskHasContent) {
+              pushSyncLog({
+                target: 'Disk Lokal',
+                action: 'Auto-Load Startup',
+                detail: `Memuat ${diskData.habits.length} aktivitas dari ${diskRes.filePath || 'data/habbies-db.json'}`,
+                ok: true,
+              });
+            }
+          }
+
+          // Also restore Google Sheets sync config from disk if browser localStorage was cleared
+          if (!effectiveSync.webAppUrl && diskRes.payload.syncConfig?.webAppUrl) {
+            effectiveSync = {
+              ...effectiveSync,
+              ...diskRes.payload.syncConfig,
+              webAppUrl: diskRes.payload.syncConfig.webAppUrl,
+            };
+            setSyncConfig(effectiveSync);
+          }
+        }
+      }
+
+      // 2. Auto-Pull from Google Sheets on startup if connected & enabled & local data is empty
+      if (
+        isValidAppsScriptUrl(effectiveSync.webAppUrl) &&
+        effectiveSync.autoPullOnStart &&
+        isDataEmpty(effectiveData)
+      ) {
+        setSyncStatus('syncing');
+        setSyncMessage('Auto-Load data terakhir dari Google Drive...');
+        const pullRes = await pullFromGoogleSheets(
+          effectiveSync.webAppUrl,
+          effectiveSync.secretToken
+        );
+        if (cancelled) return;
+
+        if (pullRes.ok && pullRes.data) {
+          const cloudData = normalizeLoadedData(pullRes.data);
+          if (!isDataEmpty(cloudData)) {
+            effectiveData = cloudData;
+            skipNextAutoSaveRef.current = true;
+            setData(cloudData);
+            const nowWib = `${formatTimeHMS()} WIB`;
+            const nextCfg: GoogleSheetsConfig = {
+              ...effectiveSync,
+              spreadsheetName: pullRes.spreadsheetName || effectiveSync.spreadsheetName,
+              spreadsheetUrl: pullRes.spreadsheetUrl || effectiveSync.spreadsheetUrl,
+              lastSyncedAt: new Date().toISOString(),
+              lastSyncedWib: nowWib,
+            };
+            setSyncConfig(nextCfg);
+            setSyncStatus('synced');
+            setSyncMessage(
+              `Auto-Load dari Google Drive berhasil (${cloudData.habits.length} aktivitas).`
+            );
+            pushSyncLog({
+              target: 'Google Sheets',
+              action: 'Auto-Load Startup',
+              detail: `Memulihkan ${cloudData.habits.length} aktivitas dari Drive`,
+              ok: true,
+              latencyMs: pullRes.latencyMs,
+            });
+            if (diskAvailable) {
+              const saved = await saveToLocalDiskDb(cloudData, nextCfg);
+              if (saved.ok) setLastDiskSavedAt(formatTimeHMS());
+            }
+          } else {
+            setSyncStatus('idle');
+            setSyncMessage('');
+          }
+        } else {
+          setSyncStatus('idle');
+          setSyncMessage('');
+        }
+      }
+
+      hydratedRef.current = true;
+    };
+
+    hydrateOnStartup();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // =========================================================================
+  // AUTO-SAVE: 1) Browser localStorage, 2) Permanent Local Disk (`data/habbies-db.json`)
+  // =========================================================================
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-      if (!isFirstRenderRef.current) {
+      if (hydratedRef.current) {
         setLastLocalSavedAt(formatTimeHMS());
       }
     } catch {
@@ -274,12 +413,35 @@ export function useHabbiesStore() {
     saveGoogleSheetsConfig(syncConfig);
   }, [syncConfig]);
 
-  // Real-time debounced auto-sync (1.2s) to Google Sheets when connected
+  // Debounced auto-save to `data/habbies-db.json` (350ms)
   useEffect(() => {
-    if (isFirstRenderRef.current) {
-      isFirstRenderRef.current = false;
+    if (!hydratedRef.current || !diskDbAvailable) return;
+    if (skipNextAutoSaveRef.current) {
+      skipNextAutoSaveRef.current = false;
       return;
     }
+
+    if (diskSaveTimerRef.current) {
+      window.clearTimeout(diskSaveTimerRef.current);
+    }
+
+    diskSaveTimerRef.current = window.setTimeout(async () => {
+      const saved = await saveToLocalDiskDb(data, syncConfig);
+      if (saved.ok) {
+        setLastDiskSavedAt(formatTimeHMS());
+      }
+    }, 350);
+
+    return () => {
+      if (diskSaveTimerRef.current) {
+        window.clearTimeout(diskSaveTimerRef.current);
+      }
+    };
+  }, [data, syncConfig, diskDbAvailable]);
+
+  // Real-time debounced auto-sync (1.2s) to Google Sheets when connected
+  useEffect(() => {
+    if (!hydratedRef.current) return;
     if (!isSheetsConnected || !syncConfig.autoSync) return;
 
     if (autoSyncTimerRef.current) {
@@ -535,16 +697,30 @@ export function useHabbiesStore() {
 
     setData(nextData);
 
+    // Immediately save to local disk database (`data/habbies-db.json`) if available
+    let savedToDisk = false;
+    if (diskDbAvailable) {
+      const diskSave = await saveToLocalDiskDb(nextData, syncConfig);
+      if (diskSave.ok) {
+        savedToDisk = true;
+        setLastDiskSavedAt(formatTimeHMS());
+      }
+    }
+
     if (!isSheetsConnected) {
       setSyncStatus('idle');
-      setSyncMessage(`Progress ${dateKey} tersimpan di browser lokal.`);
+      setSyncMessage(
+        savedToDisk
+          ? `Progress ${dateKey} tersimpan permanen di ${diskDbFilePath}.`
+          : `Progress ${dateKey} tersimpan di browser lokal.`
+      );
       pushSyncLog({
-        target: 'Lokal',
+        target: savedToDisk ? 'Disk Lokal' : 'Browser',
         action: 'Simpan Harian',
         detail: `Tanggal ${dateKey} (${doneCount}/${totalHabits} selesai · ${pct}%)`,
         ok: true,
       });
-      return { ok: true, syncedToSheets: false };
+      return { ok: true, syncedToSheets: false, savedToDisk };
     }
 
     setSyncStatus('syncing');
@@ -560,20 +736,26 @@ export function useHabbiesStore() {
 
     if (res.ok) {
       const syncedAt = res.syncedAt || new Date().toISOString();
-      setData((prev) => ({
-        ...prev,
+      const updatedWithSync: HabbiesData = {
+        ...nextData,
         savedDays: {
-          ...prev.savedDays,
+          ...nextData.savedDays,
           [dateKey]: { ...nextRecord, savedAt: syncedAt, syncedToSheets: true },
         },
-      }));
-      setSyncConfig((prev) => ({
-        ...prev,
-        spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
-        spreadsheetUrl: res.spreadsheetUrl || prev.spreadsheetUrl,
+      };
+      setData(updatedWithSync);
+      const nextCfg: GoogleSheetsConfig = {
+        ...syncConfig,
+        spreadsheetName: res.spreadsheetName || syncConfig.spreadsheetName,
+        spreadsheetUrl: res.spreadsheetUrl || syncConfig.spreadsheetUrl,
         lastSyncedAt: syncedAt,
         lastSyncedWib: res.syncedAtWib || `${formatTimeHMS()} WIB`,
-      }));
+      };
+      setSyncConfig(nextCfg);
+      if (diskDbAvailable) {
+        await saveToLocalDiskDb(updatedWithSync, nextCfg);
+        setLastDiskSavedAt(formatTimeHMS());
+      }
       setSyncStatus('synced');
       setSyncMessage(`Progress ${dateKey} tersinkron real-time ke Google Sheets (${res.latencyMs ?? 0}ms)!`);
       pushSyncLog({
@@ -583,11 +765,11 @@ export function useHabbiesStore() {
         ok: true,
         latencyMs: res.latencyMs,
       });
-      return { ok: true, syncedToSheets: true };
+      return { ok: true, syncedToSheets: true, savedToDisk };
     }
 
     setSyncStatus('error');
-    setSyncMessage(res.error || 'Gagal sync ke Google Sheets (tersimpan aman di lokal).');
+    setSyncMessage(res.error || 'Gagal sync ke Google Sheets (tersimpan aman di disk lokal).');
     pushSyncLog({
       target: 'Google Sheets',
       action: 'Simpan Harian Gagal',
@@ -595,7 +777,7 @@ export function useHabbiesStore() {
       ok: false,
       latencyMs: res.latencyMs,
     });
-    return { ok: false, syncedToSheets: false, error: res.error };
+    return { ok: false, syncedToSheets: false, savedToDisk, error: res.error };
   };
 
   const testAndConnectSheets = async (webAppUrl: string, secretToken: string) => {
@@ -603,13 +785,17 @@ export function useHabbiesStore() {
     setSyncMessage('Menghubungkan ke Google Drive & Sheets...');
     const res = await pingGoogleSheets(webAppUrl, secretToken);
     if (res.ok) {
-      setSyncConfig((prev) => ({
-        ...prev,
+      const nextCfg: GoogleSheetsConfig = {
+        ...syncConfig,
         webAppUrl: webAppUrl.trim(),
         secretToken: secretToken.trim(),
         spreadsheetName: res.spreadsheetName,
         spreadsheetUrl: res.spreadsheetUrl,
-      }));
+      };
+      setSyncConfig(nextCfg);
+      if (diskDbAvailable) {
+        await saveToLocalDiskDb(data, nextCfg);
+      }
       setSyncStatus('synced');
       setSyncMessage(`Terhubung ke "${res.spreadsheetName || 'Google Sheets'}" (${res.latencyMs ?? 0}ms)!`);
       pushSyncLog({
@@ -697,20 +883,26 @@ export function useHabbiesStore() {
     setSyncMessage('Mengambil data real-time dari Google Drive...');
     const res = await pullFromGoogleSheets(syncConfig.webAppUrl, syncConfig.secretToken);
     if (res.ok && res.data) {
-      setData(normalizeLoadedData(res.data));
-      setSyncConfig((prev) => ({
-        ...prev,
-        spreadsheetName: res.spreadsheetName || prev.spreadsheetName,
-        spreadsheetUrl: res.spreadsheetUrl || prev.spreadsheetUrl,
+      const restored = normalizeLoadedData(res.data);
+      setData(restored);
+      const nextCfg: GoogleSheetsConfig = {
+        ...syncConfig,
+        spreadsheetName: res.spreadsheetName || syncConfig.spreadsheetName,
+        spreadsheetUrl: res.spreadsheetUrl || syncConfig.spreadsheetUrl,
         lastSyncedAt: new Date().toISOString(),
         lastSyncedWib: `${formatTimeHMS()} WIB`,
-      }));
+      };
+      setSyncConfig(nextCfg);
+      if (diskDbAvailable) {
+        await saveToLocalDiskDb(restored, nextCfg);
+        setLastDiskSavedAt(formatTimeHMS());
+      }
       setSyncStatus('synced');
       setSyncMessage(`Data dari Google Drive berhasil dipulihkan (${res.latencyMs ?? 0}ms)!`);
       pushSyncLog({
         target: 'Google Sheets',
         action: 'Pull dari Drive',
-        detail: `Memuat ${res.data.habits?.length ?? 0} aktivitas`,
+        detail: `Memuat ${restored.habits.length} aktivitas`,
         ok: true,
         latencyMs: res.latencyMs,
       });
@@ -740,7 +932,13 @@ export function useHabbiesStore() {
     try {
       const parsed = JSON.parse(rawText) as Partial<HabbiesData>;
       if (!parsed || !Array.isArray(parsed.habits)) return false;
-      setData(normalizeLoadedData(parsed));
+      const restored = normalizeLoadedData(parsed);
+      setData(restored);
+      if (diskDbAvailable) {
+        saveToLocalDiskDb(restored, syncConfig).then((r) => {
+          if (r.ok) setLastDiskSavedAt(formatTimeHMS());
+        });
+      }
       return true;
     } catch {
       return false;
@@ -776,9 +974,14 @@ export function useHabbiesStore() {
     downloadFullSpreadsheetWorkbook(data, getTodayKey());
   };
 
-  const clearAllData = () => {
-    setData(createCleanEmptyData());
+  const clearAllData = async () => {
+    const empty = createCleanEmptyData();
+    setData(empty);
     setSyncLogs([]);
+    if (diskDbAvailable) {
+      const r = await saveToLocalDiskDb(empty, syncConfig);
+      if (r.ok) setLastDiskSavedAt(formatTimeHMS());
+    }
     setSyncMessage('Semua data dibersihkan. Progres dimulai dari 0.');
   };
 
@@ -798,7 +1001,6 @@ export function useHabbiesStore() {
       });
     });
 
-    // Current streak (0 if no completed activity yet)
     let currentStreak = 0;
     if (allCompletedDates.size > 0) {
       const cursor = new Date();
@@ -811,7 +1013,6 @@ export function useHabbiesStore() {
       }
     }
 
-    // Best streak (0 if empty)
     const sortedDates = Array.from(allCompletedDates).sort();
     let bestStreak = 0;
     let running = 0;
@@ -827,7 +1028,6 @@ export function useHabbiesStore() {
       if (running > bestStreak) bestStreak = running;
     }
 
-    // Only count missed days if user actually has historical activity (so brand-new 0-state isn't falsely melted!)
     let missedDaysInRow = 0;
     if (allCompletedDates.size > 0) {
       for (let i = 0; i < 7; i++) {
@@ -907,6 +1107,9 @@ export function useHabbiesStore() {
     syncMessage,
     syncLogs,
     lastLocalSavedAt,
+    diskDbAvailable,
+    diskDbFilePath,
+    lastDiskSavedAt,
     isSheetsConnected,
     setUserName,
     addActivity,
